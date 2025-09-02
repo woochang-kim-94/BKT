@@ -1,0 +1,134 @@
+# gitignore file for C++ examples
+# We ignore build artifacts and temporary files
+# vscode setting
+.vscode/
+
+# For cmake builds we ignore the build directory
+/build/
+
+# Prerequisites
+*.d
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Linker files
+*.ilk
+
+# Debugger Files
+*.pdb
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+*.x
+main
+
+# debug information files
+*.dwo
+
+# This file list all files that should not be tracked by git
+# Currently, we allow to track the numpy binary file format '*.npy'.
+# However, it is not desirable to track large size binary files, 
+# for example, the output files of the SIESTA2BGW code (Unkg, Gvec, etc.)
+# Therefore, for git add, please use the following command which tracks files
+# smaller than size limit of 10 MB. 
+# find * -size -10M -type f -print | xargs git add
+
+# General file format
+*.hdf5
+*.h5
+*.nc
+**/__pycache__
+**/__pychche__/**
+*.pyc
+*.npy
+# *.dat
+*.cube 
+
+# Compressed file format
+*.tar
+*.tar.gz
+*.gz
+*.zip
+*.bz2
+*.xz
+
+
+# BGW file format
+WFN
+WFNq
+WFN_fi
+WFN.h5
+WFNq.h5
+WFN_fi.h5
+wfn.cplx
+*.cplx
+bsemat.h5
+kernel.h5
+kernel.npy
+epsdiag.dat
+eps0mat.h5
+epsmat.h5
+RHO
+VXC
+VSC
+VKB
+
+
+# SIESTA2BGW file format
+*Unkg_k*
+*Uvkg_k*
+*Uckg_k*
+*Gvecs_k*
+*unkr*
+
+# SIESTA file format
+*.DM
+*.ORB_INDX
+*WFSX*
+#*.bands # Quite large but still be tracked
+
+# QE file format
+*.wfc*
+*.upf
+*.mix*
+Rho
+RHO
+Vbh
+Vb
+Vh
+Vtot
+WFC
+
+
+# SLURM file format
+*slurm*
+
+# PUMP file format
+Q_all.npy
+Filter_kp*
+compQ*
