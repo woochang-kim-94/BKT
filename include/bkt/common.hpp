@@ -6,10 +6,8 @@
 #include <numeric>
 #include <string>
 #include <iostream>
-
-// Project headers
-#include "types.hpp"
-#include "constants.hpp"
+#include "bkt/types.hpp"
+#include "bkt/constants.hpp"
 
 
 

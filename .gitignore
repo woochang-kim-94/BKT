@@ -2,6 +2,7 @@
 # We ignore build artifacts and temporary files
 # vscode setting
 .vscode/
+.cache/
 
 # For cmake builds we ignore the build directory
 /build/

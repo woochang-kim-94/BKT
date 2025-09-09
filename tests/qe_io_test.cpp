@@ -1,5 +1,5 @@
-#include "blochtools/common.hpp"
-#include "blochtools/mdspan.hpp"
+#include "bkt/common.hpp"
+#include "bkt/mdspan.hpp"
 #include <fftw3.h>
 #include <H5Cpp.h>
 using namespace H5;
@@ -26,9 +26,9 @@ int main() {
 
   // Below we do some implicit conversions, so we need to be careful
   size_t nbnd = dims[0], _ng2 = dims[1]; 
-  size_t total =  nbnd * _ng2;
   size_t ng = (size_t) _ng2 / 2; // ng is the number of G-vectors
   // currently coeff is like (re im re im re im ...) so the dims[1] is actually 2 * ng
+  std::cout << "nbnd = " << nbnd << ", ng = " << ng << std::endl;
 
   // Allocate aligned memory
   auto raw_in = bkt::AlignedAllocator<bkt::cplx>::allocate(nbnd * ng);
@@ -38,12 +38,16 @@ int main() {
 
   // Wrap with mdspan (row-major)
   //bkt::md::mdspan<bkt::cplx, bkt::md::extents<size_t, cuda::std::dynamic_extent, cuda::std::dynamic_extent>> tensor_in(raw_in, N1, N2);
-  bkt::mdspan<bkt::cplx, bkt::dyn, bkt::dyn> tensor_in(raw_in, nbnd, ng);
+  bkt::mdspan<bkt::cplx, bkt::dyn, bkt::dyn> unkg(raw_in, nbnd, ng);
 
-  std::cout << "nbnd = 0, ng = 0:10\n";
-  for (size_t ig = 0; ig < 10; ig++) {
-    std::cout << tensor_in(0,ig) << " ";
+  for (size_t ibnd = 0; ibnd < nbnd; ibnd++) {
+    std::cout << "nbnd = " << ibnd << ", ng = 0:5" << std::endl;
+    for (size_t ig = 0; ig < 5; ig++) {
+      std::cout << unkg(ibnd,ig) << " ";
+    }
+    std::cout << std::endl;
   }
+
   // Clean up
   bkt::AlignedAllocator<bkt::cplx>::deallocate(raw_in);
 

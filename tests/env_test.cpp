@@ -3,7 +3,7 @@
 #include <xtensor/containers/xtensor.hpp>
 #include <xtensor/views/xview.hpp>
 #include <xtensor/io/xio.hpp>
-#include <blochtools/utils/aligned_allocator.hpp>
+#include <bkt/utils/aligned_allocator.hpp>
 #include <complex>
 #include <iostream>
 #include <vector>

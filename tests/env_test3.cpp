@@ -1,5 +1,5 @@
-#include "blochtools/common.hpp"
-#include "blochtools/mdspan.hpp"
+#include "bkt/common.hpp"
+#include "bkt/mdspan.hpp"
 #include <fftw3.h>
 #include <H5Cpp.h>
 using namespace H5;
