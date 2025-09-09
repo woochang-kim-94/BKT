@@ -1,0 +1,22 @@
+prefix
+hBN
+alat
+4.7432144632
+Unit-cell vectors
+ 1.000000000000 0.000000000000 0.000000000000
+-0.5            0.866025403800 0.000000000000
+ 0.000000000000 0.000000000000 9.9601593625
+Super-cell vectors
+   1  0  0
+   0  1  0
+   0  0  1
+nk_sc, nv_sc, nc_sc, nFermi_sc
+9 4 4 4
+generate_valance
+True
+generate_conduction
+False
+ecutwfc 
+40.0
+noncolin
+False

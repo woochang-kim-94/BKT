@@ -20,6 +20,3 @@ print(test_array)
 fft_result = fft.fft2(test_array)
 print("\n2D FFT result:")
 print(fft_result)
-
-
-

@@ -29,8 +29,7 @@ int main() {
   constexpr std::size_t total = N1 * N2;
 
   // Allocate aligned memory
-  void* raw_in = cplxalloc::allocate(total, ALIGNMENT);
-  complexd* aligned_in = reinterpret_cast<complexd*>(raw_in);
+  auto raw_in = cplxalloc::allocate(total, ALIGNMENT);
 
   // Initialize with some values
   //for (std::size_t i = 0; i < total; ++i) {
@@ -43,7 +42,7 @@ int main() {
 
   // Wrap with xtensor (row-major)
   std::vector<std::size_t> shape = {N1, N2};
-  auto tensor_in = xt::adapt(aligned_in, total, xt::no_ownership(), shape);
+  auto tensor_in = xt::adapt(raw_in, total, xt::no_ownership(), shape);
   std::cout << "Input tensor before init:\n" << tensor_in << "\n\n";
 
   // assign values using xtensor
@@ -57,7 +56,7 @@ int main() {
   std::cout << "Input tensor after init:\n" << tensor_in << "\n\n";
   std::cout << "Input buffer array:\n";
   for (std::size_t i = 0; i < total; ++i) {
-      std::cout << aligned_in[i] << ",";
+      std::cout << raw_in[i] << ",";
   }
   std::cout << "\n\n";
 
@@ -65,22 +64,21 @@ int main() {
 
   std::cout << "  FFTW testing" << std::endl;
   // Allocate aligned memory for the output data
-  void* raw_out = cplxalloc::allocate(total, ALIGNMENT);
-  complexd* aligned_out = reinterpret_cast<complexd*>(raw_out);
+  auto raw_out = cplxalloc::allocate(total, ALIGNMENT);
   
   // Create FFTW plan (out-of-place)
   fftw_plan plan = fftw_plan_dft_2d(
     N1, N2,
-    reinterpret_cast<fftw_complex*>(aligned_in),
-    reinterpret_cast<fftw_complex*>(aligned_out),
+    reinterpret_cast<fftw_complex*>(raw_in),
+    reinterpret_cast<fftw_complex*>(raw_out),
     FFTW_FORWARD, FFTW_ESTIMATE
   );
 
-  fftw_execute(plan); // Execute the FFTW plan
-  fftw_destroy_plan(plan); // Clean up the plan
+  fftw_execute(plan);
+  fftw_destroy_plan(plan);
   
   // Wrap the output with xtensor (row-major)
-  auto tensor_out = xt::adapt(aligned_out, total, xt::no_ownership(), shape);
+  auto tensor_out = xt::adapt(raw_out, total, xt::no_ownership(), shape);
 
   // Print original tensor
   std::cout << "Original output tensor:\n" << tensor_out << "\n\n";
@@ -95,8 +93,8 @@ int main() {
   std::cout << "Modified original tensor:\n" << tensor_in << "\n\n";
 
   // Clean up
-  cplxalloc::deallocate(aligned_in);
-  cplxalloc::deallocate(aligned_out);
+  cplxalloc::deallocate(raw_in);
+  cplxalloc::deallocate(raw_out);
 
 
 

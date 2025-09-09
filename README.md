@@ -1,4 +1,4 @@
-<h1 align="center">BlochKernelTool</h1>
+#set(CMAKE_CXX_COMPILER nvc++)
 <h4 align="center"> First-principles HPC toolkit for computing interaction kernels in Bloch basis </h4>
 
 
