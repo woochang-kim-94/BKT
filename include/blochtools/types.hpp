@@ -7,7 +7,7 @@
 #include <array>
 
 // ---- configurable scalar types ----
-namespace bt {
+namespace bkt {
   using index = std::size_t;        // for sizes/indices
   using iindex = std::ptrdiff_t;    // signed index
   using real = double;              // flip to float if needed
@@ -21,7 +21,7 @@ namespace bt {
 // ---- aligned allocator (POSIX) ----
 #include <cstdlib>
 
-namespace bt {
+namespace bkt {
 template<typename T>
 class AlignedAllocator {
 public:
@@ -37,35 +37,5 @@ public:
     free(ptr);
   }
 };
-} // namespace bt
+} // namespace bkt
 
-#include <cuda/std/mdspan>
-namespace bt { namespace md = cuda::std; }
-
-namespace bt { 
-  using index = std::size_t;
-  constexpr index dyn = cuda::std::dynamic_extent;
-
-  template<class T, class Extents,
-           class Layout = cuda::std::layout_right,
-           class Accessor = cuda::std::default_accessor<T>>
-  using mdspan_generic = cuda::std::mdspan<T, Extents, Layout, Accessor>;
-
-  template<class T, index... Exts>
-  using mdspan = mdspan_generic<T, cuda::std::extents<index, Exts...>>;
-
-  template<index... Exts>
-  using extents = cuda::std::extents<index, Exts...>;
-}
-// TODO: check for mdspan availability
-// ---- mdspan shim (C+ or experimental) ----
-//#if __has_include(<cuda/std/mdspan>)
-//#elif __has_include(<mdspan>)
-//  #include <mdspan>
-//  namespace bt { namespace md = std; }
-//#elif __has_include(<experimental/mdspan>)
-//  #include <experimental/mdspan>
-//  namespace bt { namespace md = std::experimental; }
-//#else
-//  #warning "mdspan not found; bt::md alias unavailable"
-//#endif

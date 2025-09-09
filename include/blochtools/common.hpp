@@ -14,7 +14,7 @@
 
 
 // Tiny helpers (header-only, inline)
-namespace bt {
+namespace bkt {
   template<class T>
   inline T sqr(T x) { return x * x; }
 
