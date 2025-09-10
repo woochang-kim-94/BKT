@@ -13,12 +13,12 @@ int main() {
   const std::size_t total = N1 * N2;
 
   // Allocate aligned memory
-  auto raw_in = bkt::AlignedAllocator<bkt::cplx>::allocate(total);
+  auto raw_in = bkt::AlignedAllocator<cplx>::allocate(total);
 
   // Wrap with mdspan (row-major)
   std::vector<std::size_t> shape = {N1, N2};
-  //bkt::md::mdspan<bkt::cplx, bkt::md::extents<size_t, cuda::std::dynamic_extent, cuda::std::dynamic_extent>> tensor_in(raw_in, N1, N2);
-  bkt::mdspan<bkt::cplx, bkt::dyn, bkt::dyn> tensor_in(raw_in, N1, N2);
+  //bkt::md::mdspan<cplx, bkt::md::extents<size_t, cuda::std::dynamic_extent, cuda::std::dynamic_extent>> tensor_in(raw_in, N1, N2);
+  bkt::mdspan<cplx, bkt::dyn, bkt::dyn> tensor_in(raw_in, N1, N2);
   std::cout << "Input tensor before init:\n";
   for (std::size_t i = 0; i < N1; ++i) {
       for (std::size_t j = 0; j < N2; ++j) {
@@ -30,7 +30,7 @@ int main() {
   // assign values using xtensor
   for (std::size_t i = 0; i < N1; ++i) {
       for (std::size_t j = 0; j < N2; ++j) {
-      tensor_in(i, j) = bkt::cplx((double)i, (double)j);
+      tensor_in(i, j) = cplx((double)i, (double)j);
       }
   }
 
@@ -52,7 +52,7 @@ int main() {
 
   std::cout << "  FFTW testing" << std::endl;
   // Allocate aligned memory for the output data
-  auto raw_out = bkt::AlignedAllocator<bkt::cplx>::allocate(total);
+  auto raw_out = bkt::AlignedAllocator<cplx>::allocate(total);
   
   // Create FFTW plan (out-of-place)
   fftw_plan plan = fftw_plan_dft_2d(
@@ -66,7 +66,7 @@ int main() {
   fftw_destroy_plan(plan);
   
   // Wrap the output with xtensor (row-major)
-  cuda::std::mdspan<bkt::cplx, cuda::std::extents<size_t, N1, N2>> tensor_out(raw_out);
+  cuda::std::mdspan<cplx, cuda::std::extents<size_t, N1, N2>> tensor_out(raw_out);
   
   
   // Print output tensor
@@ -83,8 +83,8 @@ int main() {
 
 
   // Clean up
-  bkt::AlignedAllocator<bkt::cplx>::deallocate(raw_in);
-  bkt::AlignedAllocator<bkt::cplx>::deallocate(raw_out);
+  bkt::AlignedAllocator<cplx>::deallocate(raw_in);
+  bkt::AlignedAllocator<cplx>::deallocate(raw_out);
 
 
 

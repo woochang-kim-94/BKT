@@ -33,7 +33,7 @@ int main() {
   size_t total = N0 * N1 * N2 * N3;
 
   // Allocate aligned memory
-  auto raw_in = bkt::AlignedAllocator<bkt::cplx>::allocate(total);
+  auto raw_in = bkt::AlignedAllocator<cplx>::allocate(total);
   dataset.read(raw_in, PredType::NATIVE_DOUBLE);
   // Note! raw_in is a complex array and the dataset is stored as double array with last dimension of size 2. Thus we read directly into the complex array.
   // This works because std::complex is guaranteed to be stored as two consecutive doubles.
@@ -41,7 +41,7 @@ int main() {
 
   // Wrap with mdspan (row-major)
   //bkt::md::mdspan<bkt::cplx, bkt::md::extents<size_t, cuda::std::dynamic_extent, cuda::std::dynamic_extent>> tensor_in(raw_in, N1, N2);
-  bkt::mdspan<bkt::cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> tensor_in(raw_in, N0, N1, N2, N3);
+  bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> tensor_in(raw_in, N0, N1, N2, N3);
 
   std::cout << "Stored shape: (" << N0 << ", " << N1 << ", " << N2 << ", " << N3 << ")\n";
   std::cout << "Stored tensor\n";
@@ -53,7 +53,7 @@ int main() {
   std::cout << "\n\n";
 
   // Clean up
-  bkt::AlignedAllocator<bkt::cplx>::deallocate(raw_in);
+  bkt::AlignedAllocator<cplx>::deallocate(raw_in);
 
 
 

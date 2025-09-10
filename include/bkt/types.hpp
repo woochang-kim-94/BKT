@@ -5,14 +5,10 @@
 #include <complex>
 #include <vector>
 #include <array>
+#include <algorithm>
 
 // ---- configurable scalar types ----
-namespace bkt {
-  using index = std::size_t;        // for sizes/indices
-  using iindex = std::ptrdiff_t;    // signed index
-  using real = double;              // flip to float if needed
-  using cplx = std::complex<real>;
-}
+using cplx = std::complex<double>;
 
 #ifndef AVX_ALIGN
   #define AVX_ALIGN 64   
@@ -30,7 +26,9 @@ public:
     if (posix_memalign(&ptr, alignment, n * sizeof(T)) != 0) {
       throw std::bad_alloc();
     }
-      return reinterpret_cast<T*>(ptr);
+    T* typed_ptr = reinterpret_cast<T*>(ptr);
+    std::fill(typed_ptr, typed_ptr + n, T{});
+    return typed_ptr;
   }
 
   static void deallocate(T* ptr) {
