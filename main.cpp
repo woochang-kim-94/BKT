@@ -1,4 +1,3 @@
-#include "bkt/types.hpp"
 #include <ctime>
 #include <iomanip>
 #include <fftw3.h>
@@ -53,38 +52,65 @@ int main(int argc, char** argv) {
 
 
   // 2. (TODO) Set up data structures
-  int N1 = cfg.FFTgrid[0], N2 = cfg.FFTgrid[1], N3 = cfg.FFTgrid[2];
+  int nr1 = cfg.FFTgrid[0], nr2 = cfg.FFTgrid[1], nr3 = cfg.FFTgrid[2];
   bkt::Lattice latt = bkt::Lattice(cfg.avec);
   // print the lattice vectors
   std::cout << "     CELL_PARAMETERS (Bohr):\n";
-  std::cout << std::setprecision(6);
+  std::cout << std::setprecision(NUM_DIGITS);
   for (int r = 0; r < 3; ++r) {
-    std::cout << "     " << cfg.avec[r][0] << "  "
-                         << cfg.avec[r][1] << "  "
-                         << cfg.avec[r][2] << "\n";
+    std::cout << "     "
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.avec[r][0]
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.avec[r][1]
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.avec[r][2]
+    << "\n";
   }
   std::cout << "\n";
   
   std::cout << "     CELL_PARAMETERS (Angstrom):\n";
-  std::cout << std::setprecision(6);
+  std::cout << std::setprecision(NUM_DIGITS);
   for (int r = 0; r < 3; ++r) {
-    std::cout << "     " << cfg.avec[r][0] * bkt::phys::BOHR2ANG << "  "
-                         << cfg.avec[r][1] * bkt::phys::BOHR2ANG << "  "
-                         << cfg.avec[r][2] * bkt::phys::BOHR2ANG << "\n";
-
+    std::cout << "     "
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.avec[r][0] * bkt::phys::BOHR2ANG
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.avec[r][1] * bkt::phys::BOHR2ANG
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.avec[r][2] * bkt::phys::BOHR2ANG
+    << "\n";
   }
   std::cout << "\n";
 
   std::cout << "     RECIPROCAL LATTICE VECTORS (2pi/alat):\n";
-  std::cout << std::setprecision(6);
+  std::cout << std::setprecision(NUM_DIGITS);
   for (int r = 0; r < 3; ++r) {
-    std::cout << "     " << latt.bvec[r][0] * (latt.alat * 0.5 / bkt::phys::PI) << "  "
-                         << latt.bvec[r][1] * (latt.alat * 0.5 / bkt::phys::PI) << "  "
-                         << latt.bvec[r][2] * (latt.alat * 0.5 / bkt::phys::PI) << "\n";
+    std::cout << "     "
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << latt.bvec[r][0] * (latt.alat * 0.5 / bkt::phys::PI)
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << latt.bvec[r][1] * (latt.alat * 0.5 / bkt::phys::PI)
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << latt.bvec[r][2] * (latt.alat * 0.5 / bkt::phys::PI)
+    << "\n";
   }
   std::cout << "\n";
+
   // TODO: more printouts
   // 2.2 k & q grids
+  std::cout << "     K_POINTS (crystal coords):\n";
+  for (size_t ik = 0; ik < cfg.nk; ik++) {
+    std::cout << "     "
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.kpts_crys[ik][0]
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.kpts_crys[ik][1]
+    << std::setw(12) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
+    << cfg.kpts_crys[ik][2]
+    << "\n";
+  }
+  std::cout << "\n";
   
   // 3. Main calculation
   // 3.1 Read wavefunctions
@@ -115,7 +141,7 @@ int main(int argc, char** argv) {
   // This works because std::complex is guaranteed (?) to be stored as two consecutive doubles.
 
   // Wrap with mdspan (row-major)
-  //bkt::md::mdspan<bkt::cplx, bkt::md::extents<size_t, cuda::std::dynamic_extent, cuda::std::dynamic_extent>> tensor_in(raw_in, N1, N2);
+  //bkt::md::mdspan<bkt::cplx, bkt::md::extents<size_t, cuda::std::dynamic_extent, cuda::std::dynamic_extent>> tensor_in(raw_in, nr1, nr2);
   bkt::mdspan<cplx, bkt::dyn, bkt::dyn> unkg(raw_in, nbnd, ng);
   // 3.2.1 FFT to R-space
   // 3.2.2 free the G-space wf
@@ -162,8 +188,8 @@ int main(int argc, char** argv) {
                          << gvecs(ig,2) << "\n";
   }
 
-  //auto unkg_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(nbnd * N1 * N2 * N3);
-  //bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkg_fftbox(unkg_fftbox_raw, nbnd, N1, N2, N3);
+  //auto unkg_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(nbnd * nr1 * nr2 * nr3);
+  //bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkg_fftbox(unkg_fftbox_raw, nbnd, nr1, nr2, nr3);
   //put_FFTbox(gvecs, unkg, nbnd, ng, unkg_fftbox);
 
 
@@ -190,7 +216,7 @@ int main(int argc, char** argv) {
 * @param unkg wavefunctions in G-space (nbnd, ng)
 * @param nbnd number of bands
 * @param ng number of g-vectors
-* @param fftbox output fftbox (nbnd , N1, N2, N3); should be zero-initialized
+* @param fftbox output fftbox (nbnd , nr1, nr2, nr3); should be zero-initialized
 */
 void put_FFTbox(
   bkt::mdspan<int, bkt::dyn, bkt::dyn> gvecs,   
@@ -198,9 +224,9 @@ void put_FFTbox(
   size_t nbnd, size_t ng,
   bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> fftbox)  
 {
-  size_t N1 = fftbox.extent(0);
-  size_t N2 = fftbox.extent(1);
-  size_t N3 = fftbox.extent(2);
+  size_t nr1 = fftbox.extent(0);
+  size_t nr2 = fftbox.extent(1);
+  size_t nr3 = fftbox.extent(2);
 
   auto wrap_index = [](int g, size_t N) {
       int m = g % static_cast<int>(N); // now m is in (-N+1, N-1)
@@ -213,9 +239,9 @@ void put_FFTbox(
           auto h = gvecs(ig, 0);
           auto k = gvecs(ig, 1);
           auto l = gvecs(ig, 2);
-          auto ix = wrap_index(h, N1);
-          auto iy = wrap_index(k, N2);
-          auto iz = wrap_index(l, N3);
+          auto ix = wrap_index(h, nr1);
+          auto iy = wrap_index(k, nr2);
+          auto iz = wrap_index(l, nr3);
           fftbox(ibnd, ix, iy, iz) = unkg(ibnd, ig);  // or += if accumulate
       }
   }

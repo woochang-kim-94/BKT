@@ -14,6 +14,10 @@ using cplx = std::complex<double>;
   #define AVX_ALIGN 64   
 #endif
 
+#ifndef NUM_DIGITS
+  #define NUM_DIGITS 8
+#endif
+
 // ---- aligned allocator (POSIX) ----
 #include <cstdlib>
 

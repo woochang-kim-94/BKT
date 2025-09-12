@@ -43,7 +43,6 @@
 
 # Executables
 *.exe
-*.out
 *.app
 *.x
 main
