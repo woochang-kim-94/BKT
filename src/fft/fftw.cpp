@@ -37,8 +37,9 @@ void FFTDriver::exec(cplx* data_in, cplx* data_out, double scale) const {
 }
 
 
-BatchedIFFT_G2R_FFTW::BatchedIFFT_G2R_FFTW(int nbnd, int nr1, int nr2, int nr3, int nthreads)
-: _nbnd(nbnd), _nr1(nr1), _nr2(nr2), _nr3(nr3), _dist(nr1*nr2*nr3) {
+BatchFFTDriver::BatchFFTDriver(int nbnd, int nr1, int nr2, int nr3,
+   int direction, int nthreads)
+: _nbnd(nbnd), _nr1(nr1), _nr2(nr2), _nr3(nr3), _direction(direction), _dist(nr1*nr2*nr3) {
   if (nthreads > 1) { 
     fftw_init_threads();
     fftw_plan_with_nthreads(nthreads); 
@@ -50,15 +51,15 @@ BatchedIFFT_G2R_FFTW::BatchedIFFT_G2R_FFTW(int nbnd, int nr1, int nr2, int nr3, 
   _plan = fftw_plan_many_dft(3, n, _nbnd,
                              /*in*/  nullptr, embed, /*istride*/1, /*idist*/_dist,
                              /*out*/ nullptr, embed, /*ostride*/1, /*odist*/_dist,
-                             FFTW_BACKWARD, FFTW_ESTIMATE);
+                             _direction, FFTW_ESTIMATE);
 }
 
-BatchedIFFT_G2R_FFTW::~BatchedIFFT_G2R_FFTW() {
+BatchFFTDriver::~BatchFFTDriver() {
   if (_plan) fftw_destroy_plan(_plan);
   if (_threads_inited) fftw_cleanup_threads();
 }
 
-void BatchedIFFT_G2R_FFTW::exec(cplx* data_in, cplx* data_out, const double scale) const {
+void BatchFFTDriver::exec(cplx* data_in, cplx* data_out, const double scale) const {
   fftw_execute_dft(_plan,
     reinterpret_cast<fftw_complex*>(data_in),
     reinterpret_cast<fftw_complex*>(data_out));

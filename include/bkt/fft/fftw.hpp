@@ -34,7 +34,7 @@ class FFTDriver {
 /** 
  * @brief Class for batched 3D inverse FFT from G-space to R-space using FFTW_BACKWARD
  */
-class BatchedIFFT_G2R_FFTW {
+class BatchFFTDriver {
 public:
   /**
    * @brief Batched 3D inverse FFT from G-space to R-space using FFTW_BACKWARD
@@ -42,21 +42,23 @@ public:
    * @param nr1 number of grid points in the first dimension
    * @param nr2 number of grid points in the second dimension
    * @param nr3 number of grid points in the third dimension
+   * @param direction FFT direction: -1 for forward, +1 for backward
    * @param nthreads number of threads to use (default is 1)
    */
-  BatchedIFFT_G2R_FFTW(int nbnd, int nr1, int nr2, int nr3, int nthreads=1);
-  ~BatchedIFFT_G2R_FFTW();
+  BatchFFTDriver(int nbnd, int nr1, int nr2, int nr3, int direction, int nthreads=1);
+  ~BatchFFTDriver();
 
   // in/out are row-major [nbnd][nr1][nr2][nr3], may be the same pointer
   void exec(cplx* data_in, cplx* data_out, const double scale=1.0) const;
 
   // non-copyable
-  BatchedIFFT_G2R_FFTW(const BatchedIFFT_G2R_FFTW&) = delete;
-  BatchedIFFT_G2R_FFTW& operator=(const BatchedIFFT_G2R_FFTW&) = delete;
+  BatchFFTDriver(const BatchFFTDriver&) = delete;
+  BatchFFTDriver& operator=(const BatchFFTDriver&) = delete;
 
 private:
   int _nbnd, _nr1, _nr2, _nr3;
   int _dist;                 // nr1*nr2*nr3
+  int _direction;          // FFTW_FORWARD or FFTW_BACKWARD
   bool _threads_inited{false};
   fftw_plan _plan{nullptr};
 };

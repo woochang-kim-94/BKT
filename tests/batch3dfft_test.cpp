@@ -116,7 +116,7 @@ int main(int argc, char** argv) {
 
 
   // make plan for fft
-  bkt::fft::BatchedIFFT_G2R_FFTW ifft_driver(nbnd, nr1, nr2, nr3, 1);
+  bkt::fft::BatchFFTDriver ifft_driver(nbnd, nr1, nr2, nr3, +1, 1);
   double scale = 1.0;
   ifft_driver.exec(in_fftbox.data_handle(), in_fftbox.data_handle(), scale);
   

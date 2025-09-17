@@ -27,7 +27,7 @@ include_directories(${HDF5_DIR}/include/)
 # add global link directories
 link_directories(${FFTW_DIR}) 
 
-add_executable(bkt.exe main.cpp)
+add_executable(bkt.exe main.cpp src/fft/fftw.cpp)
 target_include_directories(bkt.exe PRIVATE
   "${CMAKE_SOURCE_DIR}/include"
   "${HDF5_DIR}/include/"

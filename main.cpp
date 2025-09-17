@@ -3,17 +3,33 @@
 #include <format>
 #include <algorithm>
 //#include <execution>
-#include <fftw3.h>
 #include <H5Cpp.h>
 using namespace H5;
 #include "bkt/common.hpp"
 #include "bkt/input.hpp"
 #include "bkt/lattice.hpp"
 #include "bkt/mdspan.hpp"
+#include "bkt/fft/fftw.hpp"
 
 #ifndef GIT_COMMIT_HASH
 #define GIT_COMMIT_HASH "unknown"
 #endif
+/**
+ * @brief Compute the element-wise product of the conjugate of xi_q and xi_k and store in tmp
+ * @param xi_q pointer to the first complex array
+ * @param xi_k pointer to the second complex array
+ * @param tmp pointer to the output complex array, which will be later fft'ed
+ */
+void conj_mul_to_tmp(const cplx* xi_q, const cplx* xi_k,
+  cplx* tmp, size_t dist)
+{
+// WK: currently sequential. later add std::execution::par_unseq
+// Note we overwrite every elements of tmp so dont need to worry about zeroing out tmp
+std::transform(xi_q, xi_q + dist, xi_k, tmp,
+[](auto a, auto b) { return std::conj(a) * b; });
+}
+
+
 
 /**
  * @brief Compute the norm of a band in the FFT box in real space
@@ -32,96 +48,6 @@ double band_rnorm(cplx* fftbox, size_t nfft, std::size_t ibnd, double dvol)
 
   return sum * dvol;
 }
-
-/**
- * @brief Batched 3D inverse FFT from G-space to R-space using FFTW_BACKWARD
- * @param data_in pointer to input data in G-space (complex). we assume the input is already in the right fftw layout 
- * @param data_out pointer to output data in R-space (complex). likewise, we assume the output is already in a contiguous layout
- * @param nbnd number of bands (howmany)
- * @param nr1 number of grid points in the first dimension
- * @param nr2 number of grid points in the second dimension
- * @param nr3 number of grid points in the third dimension
- * @param scale scaling factor to normalize the output
- * @param nthreads number of threads to use (default is 1)
- */
-void batched_ifft3_g2r(cplx* data_in,
-                       cplx* data_out,
-  int nbnd, int nr1, int nr2, int nr3,
-  double scale = 1.0,
-  int nthreads = 1)
-{
-if (nthreads > 1) { fftw_init_threads(); fftw_plan_with_nthreads(nthreads); }
-
-int n[3] = { nr1, nr2, nr3 };
-int howmany = nbnd;
-int inembed[3] = { nr1, nr2, nr3 }; // physical dimensions of the input array. without padding it is the same as n
-int onembed[3] = { nr1, nr2, nr3 }; // physical dimensions of the output array. without padding it is the same as n
-int istride = 1, ostride = 1; // step between consecutive points within a single transform
-int idist = nr1 * nr2 * nr3; // jump between bands
-int odist = nr1 * nr2 * nr3; // jump between bands
-
-// Note, the unk(G) to unk(r) fft plan is always the same regardless of k-point
-// so we can reuse it throughout the ik loop in the IO part. Later we should seperate this part
-// to the outside of the ik loop.
-fftw_plan plan = fftw_plan_many_dft(
-/*rank*/3, n, howmany,
-reinterpret_cast<fftw_complex*>(data_in), inembed, 
-istride, idist,
-reinterpret_cast<fftw_complex*>(data_out), onembed, 
-ostride, odist,
-FFTW_BACKWARD, FFTW_ESTIMATE);
-
-fftw_execute(plan);
-fftw_destroy_plan(plan);
-
-// normalize to your convention:
-const size_t total = size_t(nbnd * nr1 * nr2 * nr3);
-
-std::transform(data_out, data_out + total, data_out,
-  [scale](auto x){ return x * scale; });
-
-if (nthreads > 1) fftw_cleanup_threads();
-}
-
-
-
-/**  
-* Function to put unkg into fftbox
-* @param gvecs g-vectors in Miller indices (ng, 3)
-* @param unkg wavefunctions in G-space (nbnd, ng)
-* @param nbnd number of bands
-* @param ng number of g-vectors
-* @param fftbox output fftbox (nbnd , nr1, nr2, nr3); should be zero-initialized
-*/
-void put_FFTbox(
-  bkt::mdspan<int, bkt::dyn, bkt::dyn> gvecs,   
-  bkt::mdspan<cplx, bkt::dyn, bkt::dyn> unkg,
-  size_t nbnd, size_t ng,
-  bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> fftbox)  
-{
-  size_t nr1 = fftbox.extent(1);
-  size_t nr2 = fftbox.extent(2);
-  size_t nr3 = fftbox.extent(3);
-
-  auto wrap_index = [](int g, size_t N) {
-      int m = g % static_cast<int>(N); // now m is in (-N+1, N-1)
-      if (m < 0) m += static_cast<int>(N); // now m is in (0, N-1)
-      return static_cast<size_t>(m);
-  };
-
-  for (size_t ibnd = 0; ibnd < nbnd; ++ibnd) {
-      for (size_t ig = 0; ig < ng; ++ig) {
-          auto h = gvecs(ig, 0);
-          auto k = gvecs(ig, 1);
-          auto l = gvecs(ig, 2);
-          auto ix = wrap_index(h, nr1);
-          auto iy = wrap_index(k, nr2);
-          auto iz = wrap_index(l, nr3);
-          fftbox(ibnd, ix, iy, iz) = unkg(ibnd, ig);  // or += if accumulate
-      }
-  }
-}
-
 
 int main(int argc, char** argv) {
   std::time_t now = std::time(nullptr);
@@ -230,6 +156,9 @@ int main(int argc, char** argv) {
   size_t nbnd = 4; // HARD-CODED !!!!
   auto unkr_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(cfg.nk * nbnd * nr1 * nr2 * nr3);
   bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkr_fftbox(unkr_fftbox_raw, cfg.nk, nbnd, nr1, nr2, nr3);
+
+  // make BACKWARD (= +1) FFT driver for G to R
+  auto batched_ifft3_g2r = bkt::fft::BatchFFTDriver(nbnd, nr1, nr2, nr3, +1, 1);
   for (size_t ik = 0; ik < cfg.nk; ik++) {
     std::cout << "\n";
     std::cout << "     K-point #" << ik+1 << "\n";
@@ -317,11 +246,13 @@ int main(int argc, char** argv) {
 
     auto unkg_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(nbnd * nr1 * nr2 * nr3);
     bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkg_fftbox(unkg_fftbox_raw, nbnd, nr1, nr2, nr3);
-    put_FFTbox(gvecs, unkg, nbnd, ng, unkg_fftbox);
+    //put_FFTbox(gvecs, unkg, nbnd, ng, unkg_fftbox);
+    bkt::fft::put_FFTbox(gvecs, unkg, nbnd, ng, unkg_fftbox);
 
     // do inplace ifft from G to r (we don't need unk(G) anymore) 
     double scale = 1.0 / std::sqrt(latt.vol); // we normalze the unk(r) such that int |unk(r)|^2 dr = 1
-    batched_ifft3_g2r(unkg_fftbox.data_handle(), &unkr_fftbox(ik,0,0,0,0), nbnd, nr1, nr2, nr3, scale);
+    //batched_ifft3_g2r(unkg_fftbox.data_handle(), &unkr_fftbox(ik,0,0,0,0), nbnd, nr1, nr2, nr3, scale);
+    batched_ifft3_g2r.exec(unkg_fftbox.data_handle(), &unkr_fftbox(ik,0,0,0,0), scale);
 
     // check the norm after ifft
     double r_norm = 0.0;
@@ -340,9 +271,37 @@ int main(int argc, char** argv) {
     free(gvecs_raw);
     free(unkg_fftbox_raw);
   }// end of ik loop
+
+  // Main loop for EXX tensor
+  // Make fft plan for forward FFT
+  double scale = latt.vol / nfft;
+  auto fft3_r2g = bkt::fft::FFTDriver(nr1, nr2, nr3, -1);
+  size_t ik = 0; // HARD-CODED for test !!!!
+  size_t iq = 0; // HARD-CODED for test !!!!
+  auto l_tmp_raw = bkt::AlignedAllocator<cplx>::allocate(nfft);
+  auto r_tmp_raw = bkt::AlignedAllocator<cplx>::allocate(nfft);
+  std::cout << "\n    Starting EXX tensor loop \n";
+  for (size_t a = 0; a < nbnd; a++ ) {
+    std::cout << "  a = " << a << "\n";
+    for (size_t i = 0; i < nbnd; i++) {
+      conj_mul_to_tmp(&unkr_fftbox(iq,a,0,0,0), &unkr_fftbox(ik,i,0,0,0), l_tmp_raw, nfft);
+      // for testing we perform inplace fft
+      fft3_r2g.exec(l_tmp_raw, l_tmp_raw, scale);
+      for (size_t b = 0; b < nbnd; b++) {
+        for (size_t j = 0; j < nbnd; j++) {
+          //std::cout << "    a = " << a << ", i = " << i << ", b = " << b << ", j = " << j << std::endl;
+          conj_mul_to_tmp(&unkr_fftbox(iq,b,0,0,0), &unkr_fftbox(ik,j,0,0,0), r_tmp_raw, nfft);
+          fft3_r2g.exec(r_tmp_raw, r_tmp_raw, scale);
+        }
+      }
+    }
+  }
+
+  std::cout << "    Finished EXX tensor loop \n";
+
   free(unkr_fftbox_raw);
-
-
+  free(l_tmp_raw);
+  free(r_tmp_raw);
   std::cout << "\n\n\n";
   now = std::time(nullptr);
   std::cout << "     This run was termiated on: " << std::asctime(std::localtime(&now)) << "\n";
