@@ -1,1 +1,0 @@
-/opt/cray/pe/craype/2.7.32/bin/CC CMakeFiles/bkt.exe.dir/main.cpp.o -o bkt.exe  -lhdf5 -lfftw3 -lfftw3_threads

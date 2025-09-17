@@ -2,6 +2,7 @@
 #include <iomanip>
 #include <format>
 #include <algorithm>
+//#include <execution>
 #include <fftw3.h>
 #include <H5Cpp.h>
 using namespace H5;
@@ -14,16 +15,37 @@ using namespace H5;
 #define GIT_COMMIT_HASH "unknown"
 #endif
 
-/** 
-* @brief 
-* @param data 
-* @param nbnd 
-* @param nr1 
-* @param nr2 
-* @param nr3 
-* @param nthreads 
-*/
-void batched_ifft3_g2r(cplx* data,
+/**
+ * @brief Compute the norm of a band in the FFT box in real space
+ * @param fftbox pointer to the FFT box  (nr1, nr2, nr3)
+ * @param b The band index
+ * @param dvol The volume element in real space
+ * @return The norm of the band
+ */
+double band_rnorm(cplx* fftbox, size_t nfft, std::size_t ibnd, double dvol) 
+{
+  // Parallel + vectorized:
+  double sum = std::transform_reduce( // parallel + vectorized
+                                     fftbox, fftbox + nfft, 0.0,
+                                     std::plus<>{},
+                                     [](auto z) noexcept { return std::norm(z); });
+
+  return sum * dvol;
+}
+
+/**
+ * @brief Batched 3D inverse FFT from G-space to R-space using FFTW_BACKWARD
+ * @param data_in pointer to input data in G-space (complex). we assume the input is already in the right fftw layout 
+ * @param data_out pointer to output data in R-space (complex). likewise, we assume the output is already in a contiguous layout
+ * @param nbnd number of bands (howmany)
+ * @param nr1 number of grid points in the first dimension
+ * @param nr2 number of grid points in the second dimension
+ * @param nr3 number of grid points in the third dimension
+ * @param scale scaling factor to normalize the output
+ * @param nthreads number of threads to use (default is 1)
+ */
+void batched_ifft3_g2r(cplx* data_in,
+                       cplx* data_out,
   int nbnd, int nr1, int nr2, int nr3,
   double scale = 1.0,
   int nthreads = 1)
@@ -41,21 +63,21 @@ int odist = nr1 * nr2 * nr3; // jump between bands
 // Note, the unk(G) to unk(r) fft plan is always the same regardless of k-point
 // so we can reuse it throughout the ik loop in the IO part. Later we should seperate this part
 // to the outside of the ik loop.
-fftw_plan p = fftw_plan_many_dft(
+fftw_plan plan = fftw_plan_many_dft(
 /*rank*/3, n, howmany,
-reinterpret_cast<fftw_complex*>(data), inembed, 
+reinterpret_cast<fftw_complex*>(data_in), inembed, 
 istride, idist,
-reinterpret_cast<fftw_complex*>(data), onembed, 
+reinterpret_cast<fftw_complex*>(data_out), onembed, 
 ostride, odist,
 FFTW_BACKWARD, FFTW_ESTIMATE);
 
-fftw_execute(p);
-fftw_destroy_plan(p);
+fftw_execute(plan);
+fftw_destroy_plan(plan);
 
 // normalize to your convention:
 const size_t total = size_t(nbnd * nr1 * nr2 * nr3);
 
-std::transform(data, data + total, data,
+std::transform(data_out, data_out + total, data_out,
   [scale](auto x){ return x * scale; });
 
 if (nthreads > 1) fftw_cleanup_threads();
@@ -142,6 +164,7 @@ int main(int argc, char** argv) {
 
   // 2. (TODO) Set up data structures
   size_t nr1 = cfg.FFTgrid[0], nr2 = cfg.FFTgrid[1], nr3 = cfg.FFTgrid[2];
+  size_t nfft = nr1 * nr2 * nr3;
   bkt::Lattice latt = bkt::Lattice(cfg.avec);
   // print the lattice vectors
   std::cout << "     CELL_PARAMETERS (Bohr):\n";
@@ -204,6 +227,9 @@ int main(int argc, char** argv) {
   // 3. Main calculation
   // 3.1 Read wavefunctions
   // define gvecs container
+  size_t nbnd = 4; // HARD-CODED !!!!
+  auto unkr_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(cfg.nk * nbnd * nr1 * nr2 * nr3);
+  bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkr_fftbox(unkr_fftbox_raw, cfg.nk, nbnd, nr1, nr2, nr3);
   for (size_t ik = 0; ik < cfg.nk; ik++) {
     std::cout << "\n";
     std::cout << "     K-point #" << ik+1 << "\n";
@@ -288,28 +314,21 @@ int main(int argc, char** argv) {
     //}
 
     // put to the FFTbox for fft
+
     auto unkg_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(nbnd * nr1 * nr2 * nr3);
     bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkg_fftbox(unkg_fftbox_raw, nbnd, nr1, nr2, nr3);
     put_FFTbox(gvecs, unkg, nbnd, ng, unkg_fftbox);
 
     // do inplace ifft from G to r (we don't need unk(G) anymore) 
     double scale = 1.0 / std::sqrt(latt.vol); // we normalze the unk(r) such that int |unk(r)|^2 dr = 1
-    batched_ifft3_g2r(unkg_fftbox.data_handle(), nbnd, nr1, nr2, nr3, scale);
+    batched_ifft3_g2r(unkg_fftbox.data_handle(), &unkr_fftbox(ik,0,0,0,0), nbnd, nr1, nr2, nr3, scale);
 
     // check the norm after ifft
     double r_norm = 0.0;
     double dvol= latt.vol / (nr1 * nr2 * nr3);
     for (size_t ibnd = 0; ibnd < nbnd; ibnd++) {
       r_norm = 0.0;
-      for (size_t ir1 = 0; ir1 < nr1; ir1++) {
-        for (size_t ir2 = 0; ir2 < nr2; ir2++) {
-          for (size_t ir3 = 0; ir3 < nr3; ir3++) {
-            r_norm += std::norm(unkg_fftbox(ibnd, ir1, ir2, ir3)); // because w
-          }
-        }
-      }
-
-      r_norm *= dvol;
+      r_norm = band_rnorm(&unkr_fftbox(ik,ibnd,0,0,0), nfft, ibnd, dvol);
       std::cout << std::scientific << std::setprecision(17)
       << "After ifft, nbnd = " << ibnd << ", norm = " << r_norm << "\n";
       double error = std::abs(r_norm - 1.0);
@@ -321,6 +340,7 @@ int main(int argc, char** argv) {
     free(gvecs_raw);
     free(unkg_fftbox_raw);
   }// end of ik loop
+  free(unkr_fftbox_raw);
 
 
   std::cout << "\n\n\n";

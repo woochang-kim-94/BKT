@@ -1,4 +1,4 @@
-     Starts on: Tue Sep 16 20:24:29 2025
+     Starts on: Tue Sep 16 21:15:36 2025
  
         ____   _  __ _______ 
        |  _ \ | |/ /|__   __|
@@ -7,7 +7,7 @@
        | |_) || . \    | |   
        |____/ |_|\_\   |_|   
   
-     Git commit: 57ab77d
+     Git commit: 2c3b3ef
 
      Woochang Kim (2025) 
      woochang_kim@berkeley.edu 
@@ -76,10 +76,10 @@ nbnd = 3, ng = 0:5
   norm = +1.00000000
 
 
-After ifft, nbnd = 0, norm = +9.99999999999997446e-01
-After ifft, nbnd = 1, norm = +9.99999999999993006e-01
-After ifft, nbnd = 2, norm = +1.00000000000000200e+00
-After ifft, nbnd = 3, norm = +1.00000000000000888e+00
+After ifft, nbnd = 0, norm = +9.99999999999995892e-01
+After ifft, nbnd = 1, norm = +9.99999999999997224e-01
+After ifft, nbnd = 2, norm = +1.00000000000000422e+00
+After ifft, nbnd = 3, norm = +9.99999999999996891e-01
 
      K-point #2
      ------------
@@ -104,10 +104,10 @@ nbnd = 3, ng = 0:5
   norm = +9.99999999999999001e-01
 
 
-After ifft, nbnd = 0, norm = +9.99999999999995670e-01
-After ifft, nbnd = 1, norm = +1.00000000000002265e+00
-After ifft, nbnd = 2, norm = +1.00000000000001110e+00
-After ifft, nbnd = 3, norm = +1.00000000000001421e+00
+After ifft, nbnd = 0, norm = +1.00000000000000533e+00
+After ifft, nbnd = 1, norm = +9.99999999999999223e-01
+After ifft, nbnd = 2, norm = +1.00000000000000377e+00
+After ifft, nbnd = 3, norm = +9.99999999999999778e-01
 
      K-point #3
      ------------
@@ -132,10 +132,10 @@ nbnd = 3, ng = 0:5
   norm = +9.99999999999996336e-01
 
 
-After ifft, nbnd = 0, norm = +9.99999999999996669e-01
-After ifft, nbnd = 1, norm = +1.00000000000002198e+00
-After ifft, nbnd = 2, norm = +9.99999999999992117e-01
-After ifft, nbnd = 3, norm = +9.99999999999998446e-01
+After ifft, nbnd = 0, norm = +9.99999999999997224e-01
+After ifft, nbnd = 1, norm = +1.00000000000000155e+00
+After ifft, nbnd = 2, norm = +9.99999999999996225e-01
+After ifft, nbnd = 3, norm = +9.99999999999993783e-01
 
      K-point #4
      ------------
@@ -160,10 +160,10 @@ nbnd = 3, ng = 0:5
   norm = +1.00000000000000022e+00
 
 
-After ifft, nbnd = 0, norm = +9.99999999999989009e-01
-After ifft, nbnd = 1, norm = +9.99999999999994782e-01
-After ifft, nbnd = 2, norm = +1.00000000000001243e+00
-After ifft, nbnd = 3, norm = +1.00000000000001843e+00
+After ifft, nbnd = 0, norm = +9.99999999999993006e-01
+After ifft, nbnd = 1, norm = +9.99999999999999223e-01
+After ifft, nbnd = 2, norm = +9.99999999999995226e-01
+After ifft, nbnd = 3, norm = +9.99999999999999223e-01
 
      K-point #5
      ------------
@@ -188,10 +188,10 @@ nbnd = 3, ng = 0:5
   norm = +9.99999999999999001e-01
 
 
-After ifft, nbnd = 0, norm = +1.00000000000000044e+00
-After ifft, nbnd = 1, norm = +9.99999999999987566e-01
-After ifft, nbnd = 2, norm = +1.00000000000000311e+00
-After ifft, nbnd = 3, norm = +9.99999999999996336e-01
+After ifft, nbnd = 0, norm = +9.99999999999990452e-01
+After ifft, nbnd = 1, norm = +1.00000000000000488e+00
+After ifft, nbnd = 2, norm = +9.99999999999991451e-01
+After ifft, nbnd = 3, norm = +1.00000000000000022e+00
 
      K-point #6
      ------------
@@ -216,10 +216,10 @@ nbnd = 3, ng = 0:5
   norm = +9.99999999999997780e-01
 
 
-After ifft, nbnd = 0, norm = +1.00000000000000600e+00
-After ifft, nbnd = 1, norm = +1.00000000000000777e+00
-After ifft, nbnd = 2, norm = +1.00000000000001621e+00
-After ifft, nbnd = 3, norm = +1.00000000000000289e+00
+After ifft, nbnd = 0, norm = +9.99999999999996225e-01
+After ifft, nbnd = 1, norm = +1.00000000000000755e+00
+After ifft, nbnd = 2, norm = +1.00000000000000555e+00
+After ifft, nbnd = 3, norm = +9.99999999999998890e-01
 
      K-point #7
      ------------
@@ -244,10 +244,10 @@ nbnd = 3, ng = 0:5
   norm = +9.99999999999998557e-01
 
 
-After ifft, nbnd = 0, norm = +1.00000000000000422e+00
-After ifft, nbnd = 1, norm = +9.99999999999993117e-01
-After ifft, nbnd = 2, norm = +1.00000000000000711e+00
-After ifft, nbnd = 3, norm = +1.00000000000000133e+00
+After ifft, nbnd = 0, norm = +9.99999999999995670e-01
+After ifft, nbnd = 1, norm = +9.99999999999994005e-01
+After ifft, nbnd = 2, norm = +9.99999999999996669e-01
+After ifft, nbnd = 3, norm = +9.99999999999994782e-01
 
      K-point #8
      ------------
@@ -272,10 +272,10 @@ nbnd = 3, ng = 0:5
   norm = +9.99999999999997780e-01
 
 
-After ifft, nbnd = 0, norm = +1.00000000000000666e+00
-After ifft, nbnd = 1, norm = +1.00000000000000111e+00
-After ifft, nbnd = 2, norm = +1.00000000000001243e+00
-After ifft, nbnd = 3, norm = +9.99999999999996336e-01
+After ifft, nbnd = 0, norm = +9.99999999999991895e-01
+After ifft, nbnd = 1, norm = +1.00000000000000533e+00
+After ifft, nbnd = 2, norm = +9.99999999999998224e-01
+After ifft, nbnd = 3, norm = +9.99999999999999445e-01
 
      K-point #9
      ------------
@@ -300,14 +300,14 @@ nbnd = 3, ng = 0:5
   norm = +9.99999999999998779e-01
 
 
-After ifft, nbnd = 0, norm = +1.00000000000001332e+00
-After ifft, nbnd = 1, norm = +1.00000000000000755e+00
-After ifft, nbnd = 2, norm = +1.00000000000000333e+00
-After ifft, nbnd = 3, norm = +9.99999999999999112e-01
+After ifft, nbnd = 0, norm = +9.99999999999995670e-01
+After ifft, nbnd = 1, norm = +9.99999999999990230e-01
+After ifft, nbnd = 2, norm = +1.00000000000000155e+00
+After ifft, nbnd = 3, norm = +9.99999999999998557e-01
 
 
 
-     This run was termiated on: Tue Sep 16 20:24:29 2025
+     This run was termiated on: Tue Sep 16 21:15:37 2025
 
 =------------------------------------------------------------------------------=
    JOB DONE. 
