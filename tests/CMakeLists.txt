@@ -56,7 +56,7 @@ link_directories(${FFTW_DIR})
 ##target_link_libraries(qe_io_test hdf5 fftw3 fftw3_threads) # Linking double-precision threaded FFTW
 
 
-add_executable(batch3dfft_test.exe batch3dfft_test.cpp)
+add_executable(batch3dfft_test.exe batch3dfft_test.cpp ../src/fft/fftw.cpp)
 target_include_directories(batch3dfft_test.exe PRIVATE
   "${CMAKE_SOURCE_DIR}/../include"
   "${HDF5_DIR}/include/"
