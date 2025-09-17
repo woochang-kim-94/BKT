@@ -1,5 +1,4 @@
 #pragma once
-#include "bkt/types.hpp"
 
 namespace bkt::phys {
   // Tolerances

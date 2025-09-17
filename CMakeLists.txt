@@ -27,35 +27,6 @@ include_directories(${HDF5_DIR}/include/)
 # add global link directories
 link_directories(${FFTW_DIR}) 
 
-
-
-# For testing
-
-add_executable(env_test2 tests/env_test2.cpp)
-target_include_directories(env_test2 PRIVATE
-  "${CMAKE_SOURCE_DIR}/include"
-  "/opt/cray/pe/fftw/3.3.10.8/x86_milan/include")
-target_link_libraries(env_test2 fftw3 fftw3_threads) # Linking double-precision threaded FFTW
-
-
-add_executable(env_test3 tests/env_test3.cpp)
-target_include_directories(env_test3 PRIVATE
-  "${CMAKE_SOURCE_DIR}/include"
-  "${HDF5_DIR}/include/"
-  "/opt/cray/pe/fftw/3.3.10.8/x86_milan/include")
-
-target_link_libraries(env_test3 hdf5 fftw3 fftw3_threads) # Linking double-precision threaded FFTW
-
-
-add_executable(qe_io_test tests/qe_io_test.cpp)
-target_include_directories(qe_io_test PRIVATE
-  "${CMAKE_SOURCE_DIR}/include"
-  "${HDF5_DIR}/include/"
-  "/opt/cray/pe/fftw/3.3.10.8/x86_milan/include")
-
-target_link_libraries(qe_io_test hdf5 fftw3 fftw3_threads) # Linking double-precision threaded FFTW
-
-
 add_executable(bkt.exe main.cpp)
 target_include_directories(bkt.exe PRIVATE
   "${CMAKE_SOURCE_DIR}/include"

@@ -22,7 +22,7 @@ struct Config {
   bool debug = false;
   std::string algo = "reduced_fft";    // "reduced_fft" | "reduced_comm"
   // FFTgrid
-  std::array<int,3> FFTgrid{0,0,0};
+  std::array<size_t,3> FFTgrid{0,0,0};
 
   // QE-style celldm(1) in Bohr
   double celldm1 = 0.0;
@@ -87,6 +87,10 @@ inline std::string parse_string(std::string v) {
 
 inline int parse_int(const std::string& v) {
   return std::stoi(v);
+}
+
+inline int parse_size_t(const std::string& v) {
+  return static_cast<std::size_t>(std::stoull(v));
 }
 
 inline double parse_double(const std::string& v) {
@@ -180,15 +184,15 @@ inline void set_scalar(Config& cfg, const std::string& key, const std::string& v
   if (k == "prefix")                cfg.prefix = parse_string(val);
   else if (k == "carrier_type")     cfg.carrier_type = parse_string(val);
   else if (k == "noncolin")         cfg.noncolin = parse_bool(val);
-  else if (k == "nr1")              cfg.FFTgrid[0] = parse_int(val);
-  else if (k == "nr2")              cfg.FFTgrid[1] = parse_int(val);
-  else if (k == "nr3")              cfg.FFTgrid[2] = parse_int(val);
+  else if (k == "nr1")              cfg.FFTgrid[0] = parse_size_t(val);
+  else if (k == "nr2")              cfg.FFTgrid[1] = parse_size_t(val);
+  else if (k == "nr3")              cfg.FFTgrid[2] = parse_size_t(val);
   else if (k == "screening_parameter") cfg.screening_parameter = parse_double(val);
   else if (k == "use_savekexx")     cfg.use_saveKexx = parse_bool(val);
   else if (k == "debug")            cfg.debug = parse_bool(val);
   else if (k == "algo")             cfg.algo = parse_string(val);
   else if (k == "celldm(1)")        cfg.celldm1 = parse_double(val);
-  else if (k == "nk")               cfg.nk = parse_int(val);
+  else if (k == "nk")               cfg.nk = parse_size_t(val);
   else {
     // Ignore unknown keys quietly (or throw if you prefer)
     // throw std::runtime_error("Unknown key: " + key);

@@ -1,10 +1,10 @@
 // bkt/lattice.hpp
 #pragma once
-#include "bkt/common.hpp"
-#include "bkt/constants.hpp"
 #include <array>
 #include <cmath>
 #include <stdexcept>
+#include "bkt/common.hpp"
+#include "bkt/constants.hpp"
 
 namespace bkt {
 /// Struct representing lattice vectors and derived quantities.

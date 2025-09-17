@@ -1,0 +1,3 @@
+/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/build/CMakeFiles/bkt.exe.dir
+/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/build/CMakeFiles/edit_cache.dir
+/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/build/CMakeFiles/rebuild_cache.dir

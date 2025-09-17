@@ -5,7 +5,7 @@
 .cache/
 
 # For cmake builds we ignore the build directory
-/build/
+*/build/
 
 # Prerequisites
 *.d
