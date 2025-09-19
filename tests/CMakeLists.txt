@@ -56,10 +56,18 @@ link_directories(${FFTW_DIR})
 ##target_link_libraries(qe_io_test hdf5 fftw3 fftw3_threads) # Linking double-precision threaded FFTW
 
 
-add_executable(batch3dfft_test.exe batch3dfft_test.cpp ../src/fft/fftw.cpp)
-target_include_directories(batch3dfft_test.exe PRIVATE
+add_executable(batch3dfft_test.x batch3dfft_test.cpp ../src/fft/fftw.cpp)
+target_include_directories(batch3dfft_test.x PRIVATE
   "${CMAKE_SOURCE_DIR}/../include"
   "${HDF5_DIR}/include/"
   "/opt/cray/pe/fftw/3.3.10.8/x86_milan/include")
+target_link_libraries(batch3dfft_test.x hdf5 fftw3 fftw3_threads) # Linking double-precision threaded FFTW
 
-target_link_libraries(batch3dfft_test.exe hdf5 fftw3 fftw3_threads) # Linking double-precision threaded FFTW
+add_executable(vcoul_test.x vcoul_test.cpp)
+target_include_directories(vcoul_test.x PRIVATE
+"${CMAKE_SOURCE_DIR}/../include")
+
+add_executable(struct_test.x struct_test.cpp)
+target_include_directories(struct_test.x PRIVATE
+"${CMAKE_SOURCE_DIR}/../include")
+

@@ -1,8 +1,14 @@
 [
 {
   "directory": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/build",
-  "command": "/opt/cray/pe/craype/2.7.32/bin/CC -DGIT_COMMIT_HASH=\\\"2c3b3ef\\\" -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/include -I/include -I/opt/cray/pe/fftw/3.3.10.8/x86_milan/include -g -std=c++20 -o CMakeFiles/bkt.exe.dir/main.cpp.o -c /global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/main.cpp",
+  "command": "/opt/cray/pe/craype/2.7.32/bin/CC -DGIT_COMMIT_HASH=\\\"dec5957\\\" -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/include -I/include -I/opt/cray/pe/fftw/3.3.10.8/x86_milan/include -g -std=c++20 -o CMakeFiles/bkt.exe.dir/main.cpp.o -c /global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/main.cpp",
   "file": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/main.cpp",
   "output": "CMakeFiles/bkt.exe.dir/main.cpp.o"
+},
+{
+  "directory": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/build",
+  "command": "/opt/cray/pe/craype/2.7.32/bin/CC -DGIT_COMMIT_HASH=\\\"dec5957\\\" -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/include -I/include -I/opt/cray/pe/fftw/3.3.10.8/x86_milan/include -g -std=c++20 -o CMakeFiles/bkt.exe.dir/src/fft/fftw.cpp.o -c /global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/src/fft/fftw.cpp",
+  "file": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/src/fft/fftw.cpp",
+  "output": "CMakeFiles/bkt.exe.dir/src/fft/fftw.cpp.o"
 }
 ]

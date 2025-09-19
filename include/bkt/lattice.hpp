@@ -1,4 +1,3 @@
-// bkt/lattice.hpp
 #pragma once
 #include <array>
 #include <cmath>
@@ -24,6 +23,7 @@ struct Lattice {
    *
    * @param A_bohr 3x3 array of lattice vectors in Bohr, which read from input parser.
    */
+  Lattice() = default;
   explicit Lattice(const std::array<std::array<double,3>,3>& _avec) {
     avec = _avec;
 

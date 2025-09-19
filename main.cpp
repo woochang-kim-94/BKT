@@ -10,6 +10,7 @@ using namespace H5;
 #include "bkt/lattice.hpp"
 #include "bkt/mdspan.hpp"
 #include "bkt/fft/fftw.hpp"
+#include "bkt/wavevectors.hpp"
 
 #ifndef GIT_COMMIT_HASH
 #define GIT_COMMIT_HASH "unknown"
@@ -275,6 +276,7 @@ int main(int argc, char** argv) {
   // Main loop for EXX tensor
   // Make fft plan for forward FFT
   double scale = latt.vol / nfft;
+  //bkt::Gvectors gvecs_FFT = bkt::Gvectors(latt, cfg.FFTgrid); // we need gvecs of FFTgrid to compute vqg later
   auto fft3_r2g = bkt::fft::FFTDriver(nr1, nr2, nr3, -1);
   size_t ik = 0; // HARD-CODED for test !!!!
   size_t iq = 0; // HARD-CODED for test !!!!
