@@ -7,6 +7,16 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON) 
 
+option(BKT_CUDA "Use <cuda/std/mdspan> backend" OFF)
+# how to add compile definitions
+if (BKT_CUDA)
+  message(STATUS "Using CUDA mdspan backend")
+  add_compile_definitions(BKT_CUDA=1)
+else()
+  message(STATUS "Using Kokkos mdspan backend")
+  include_directories(${CMAKE_SOURCE_DIR}/../external/mdspan/include)
+endif()
+
 
 # Grab the git commit hash at configure time
 execute_process(
@@ -23,6 +33,7 @@ add_definitions(-DGIT_COMMIT_HASH=\"${GIT_COMMIT_HASH}\")
 include_directories(${CMAKE_SOURCE_DIR}/../include)
 include_directories(${FFTW_INC}) 
 include_directories(${HDF5_DIR}/include/)
+
 
 # add global link directories
 link_directories(${FFTW_DIR}) 

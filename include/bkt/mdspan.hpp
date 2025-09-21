@@ -1,32 +1,31 @@
 #pragma once
+#include <cstddef>
 
-#include <cuda/std/mdspan>
-namespace bkt { namespace md = cuda::std; }
+#if defined(BKT_CUDA)
+  #include <cuda/std/mdspan>
+  namespace bkt { namespace md = ::cuda::std; }
+#else
+  #if __has_include(<mdspan/mdspan.hpp>)
+    #include <mdspan/mdspan.hpp>
+    namespace bkt { namespace md = ::Kokkos;}
+  #else
+    #include <experimental/mdspan>
+    namespace bkt { namespace md = ::std; }
+  #endif
+#endif
 
-namespace bkt { 
+namespace bkt {
   using index = std::size_t;
-  constexpr index dyn = cuda::std::dynamic_extent;
+  constexpr index dyn = md::dynamic_extent;
 
   template<class T, class Extents,
-           class Layout = cuda::std::layout_right,
-           class Accessor = cuda::std::default_accessor<T>>
-  using mdspan_generic = cuda::std::mdspan<T, Extents, Layout, Accessor>;
+           class Layout   = md::layout_right,
+           class Accessor = md::default_accessor<T>>
+  using mdspan_generic = md::mdspan<T, Extents, Layout, Accessor>;
 
   template<class T, index... Exts>
-  using mdspan = mdspan_generic<T, cuda::std::extents<index, Exts...>>;
+  using mdspan = mdspan_generic<T, md::extents<index, Exts...>>;
 
   template<index... Exts>
-  using extents = cuda::std::extents<index, Exts...>;
+  using extents = md::extents<index, Exts...>;
 }
-// TODO: check for mdspan availability
-// ---- mdspan shim (C+ or experimental) ----
-//#if __has_include(<cuda/std/mdspan>)
-//#elif __has_include(<mdspan>)
-//  #include <mdspan>
-//  namespace bkt { namespace md = std; }
-//#elif __has_include(<experimental/mdspan>)
-//  #include <experimental/mdspan>
-//  namespace bkt { namespace md = std::experimental; }
-//#else
-//  #warning "mdspan not found; bkt::md alias unavailable"
-//#endif
