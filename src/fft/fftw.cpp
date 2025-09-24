@@ -38,9 +38,9 @@ void FFTDriver::exec(cplx* data_in, cplx* data_out, double scale) const {
       reinterpret_cast<fftw_complex*>(data_out));
 
   const size_t total = static_cast<std::size_t>(_dist);
-  //std::transform(std::execution::par_unseq,
-  //               data_out, data_out + total, data_out,
-  //               [scale](auto z){ return z * scale; });
+  std::transform(std::execution::par_unseq,
+                 data_out, data_out + total, data_out,
+                 [scale](auto z){ return z * scale; });
 }
 
 
