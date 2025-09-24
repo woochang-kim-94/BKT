@@ -23,7 +23,7 @@ struct Kpoints {
    * @param lattice Lattice object containing the lattice vectors
    * @param _crys nk x 3 array of k-points in crystal (fractional) coordinates
    */
-  Kpoints(std::vector<std::array<double, 3>> _crys, bkt::Lattice _lattice, size_t _nk) {
+  Kpoints(bkt::Lattice _lattice, std::vector<std::array<double, 3>> _crys, size_t _nk) {
     lattice = _lattice;
     nk = _nk;
     crys = _crys;

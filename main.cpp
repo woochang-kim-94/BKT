@@ -1,8 +1,9 @@
 #include <ctime>
+#include <chrono>
 #include <iomanip>
 #include <format>
 #include <algorithm>
-//#include <execution>
+#include <execution>
 #include <H5Cpp.h>
 using namespace H5;
 #include "bkt/common.hpp"
@@ -11,23 +12,36 @@ using namespace H5;
 #include "bkt/mdspan.hpp"
 #include "bkt/fft/fftw.hpp"
 #include "bkt/wavevectors.hpp"
+#include "bkt/vcoul_generator.hpp"
+#include "bkt/bkt_io.hpp"
 
 #ifndef GIT_COMMIT_HASH
 #define GIT_COMMIT_HASH "unknown"
 #endif
+
+
+
+
+cplx constexpr conjmul(const cplx& a, const cplx& b) noexcept {
+  const auto ar = a.real(), ai = a.imag();
+  const auto br = b.real(), bi = b.imag();
+  // conj(a)*b
+  return cplx(ar*br + ai*bi, -ai*br + ar*bi);
+}
+
 /**
  * @brief Compute the element-wise product of the conjugate of xi_q and xi_k and store in tmp
- * @param xi_q pointer to the first complex array
+ * @param xi_q pointer to the first complex array, which will be conjugated
  * @param xi_k pointer to the second complex array
  * @param tmp pointer to the output complex array, which will be later fft'ed
  */
 void conj_mul_to_tmp(const cplx* xi_q, const cplx* xi_k,
-  cplx* tmp, size_t dist)
-{
+  cplx* tmp, size_t dist) {
 // WK: currently sequential. later add std::execution::par_unseq
 // Note we overwrite every elements of tmp so dont need to worry about zeroing out tmp
-std::transform(xi_q, xi_q + dist, xi_k, tmp,
-[](auto a, auto b) { return std::conj(a) * b; });
+auto* out = std::assume_aligned<AVX_ALIGN>(tmp);
+std::transform(std::execution::par_unseq, 
+               xi_q, xi_q + dist, xi_k, out, conjmul);
 }
 
 
@@ -52,6 +66,7 @@ double band_rnorm(cplx* fftbox, size_t nfft, std::size_t ibnd, double dvol)
 
 int main(int argc, char** argv) {
   std::time_t now = std::time(nullptr);
+  auto init_time = std::chrono::steady_clock::now();
   std::cout << "     Starts on: " << std::asctime(std::localtime(&now));
   std::cout <<
   R"( 
@@ -93,17 +108,20 @@ int main(int argc, char** argv) {
   size_t nr1 = cfg.FFTgrid[0], nr2 = cfg.FFTgrid[1], nr3 = cfg.FFTgrid[2];
   size_t nfft = nr1 * nr2 * nr3;
   bkt::Lattice latt = bkt::Lattice(cfg.avec);
+  bkt::Kpoints kpts = bkt::Kpoints(latt, cfg.kpts_crys, cfg.nk);
+  // for now we use the same grid for q points
+  bkt::Kpoints qpts = bkt::Kpoints(latt, cfg.kpts_crys, cfg.nk);
   // print the lattice vectors
   std::cout << "     CELL_PARAMETERS (Bohr):\n";
   std::cout << std::setprecision(NUM_DIGITS);
   for (int r = 0; r < 3; ++r) {
     std::cout << "     "
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.avec[r][0]
+    << latt.avec[r][0]
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.avec[r][1]
+    << latt.avec[r][1]
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.avec[r][2]
+    << latt.avec[r][2]
     << "\n";
   }
   std::cout << "\n";
@@ -113,11 +131,11 @@ int main(int argc, char** argv) {
   for (int r = 0; r < 3; ++r) {
     std::cout << "     "
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.avec[r][0] * bkt::phys::BOHR2ANG
+    << latt.avec[r][0] * bkt::phys::BOHR2ANG
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.avec[r][1] * bkt::phys::BOHR2ANG
+    << latt.avec[r][1] * bkt::phys::BOHR2ANG
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.avec[r][2] * bkt::phys::BOHR2ANG
+    << latt.avec[r][2] * bkt::phys::BOHR2ANG
     << "\n";
   }
   std::cout << "\n";
@@ -142,11 +160,11 @@ int main(int argc, char** argv) {
   for (size_t ik = 0; ik < cfg.nk; ik++) {
     std::cout << "     "
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.kpts_crys[ik][0]
+    << kpts.crys[ik][0]
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.kpts_crys[ik][1]
+    << kpts.crys[ik][1]
     << std::setw(14) << std::fixed << std::setprecision(NUM_DIGITS) << std::showpos
-    << cfg.kpts_crys[ik][2]
+    << kpts.crys[ik][2]
     << "\n";
   }
   std::cout << "\n";
@@ -276,36 +294,88 @@ int main(int argc, char** argv) {
   // Main loop for EXX tensor
   // Make fft plan for forward FFT
   double scale = latt.vol / nfft;
-  //bkt::Gvectors gvecs_FFT = bkt::Gvectors(latt, cfg.FFTgrid); // we need gvecs of FFTgrid to compute vqg later
-  auto fft3_r2g = bkt::fft::FFTDriver(nr1, nr2, nr3, -1);
-  size_t ik = 0; // HARD-CODED for test !!!!
-  size_t iq = 0; // HARD-CODED for test !!!!
+  double inv_vol = 1.0 / latt.vol;
+  auto gvecs_FFT = bkt::Gvectors(latt, cfg.FFTgrid); // we need gvecs of FFTgrid to compute vqg later
+  auto vqg = bkt::AlignedAllocator<double>::allocate(nfft); // buffer Vcoul  
   auto l_tmp_raw = bkt::AlignedAllocator<cplx>::allocate(nfft);
   auto r_tmp_raw = bkt::AlignedAllocator<cplx>::allocate(nfft);
+  auto fft3_r2g = bkt::fft::FFTDriver(nr1, nr2, nr3, -1);
+  auto ifft3_r2g = bkt::fft::FFTDriver(nr1, nr2, nr3, 1);
+  auto Kexx_raw = bkt::AlignedAllocator<cplx>::allocate(kpts.nk * qpts.nk * nbnd * nbnd * nbnd * nbnd);
+  bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> Kexx(Kexx_raw, kpts.nk, qpts.nk, nbnd, nbnd, nbnd, nbnd);
+
+
   std::cout << "\n    Starting EXX tensor loop \n";
-  for (size_t a = 0; a < nbnd; a++ ) {
-    std::cout << "  a = " << a << "\n";
-    for (size_t i = 0; i < nbnd; i++) {
-      conj_mul_to_tmp(&unkr_fftbox(iq,a,0,0,0), &unkr_fftbox(ik,i,0,0,0), l_tmp_raw, nfft);
-      // for testing we perform inplace fft
-      fft3_r2g.exec(l_tmp_raw, l_tmp_raw, scale);
-      for (size_t b = 0; b < nbnd; b++) {
-        for (size_t j = 0; j < nbnd; j++) {
-          //std::cout << "    a = " << a << ", i = " << i << ", b = " << b << ", j = " << j << std::endl;
-          conj_mul_to_tmp(&unkr_fftbox(iq,b,0,0,0), &unkr_fftbox(ik,j,0,0,0), r_tmp_raw, nfft);
-          fft3_r2g.exec(r_tmp_raw, r_tmp_raw, scale);
+  for (size_t ik = 0; ik < kpts.nk; ik++ ) {
+    for (size_t iq = 0; iq < qpts.nk; iq++ ) {
+      auto _tikq = std::chrono::steady_clock::now();
+      std::cout << "\n";
+      std::cout << "    --------------------------------------------------\n";
+      std::cout << "    Starting computing Kexx for ik = " << ik+1 << " and iq = " << iq+1 << "\n";
+      // k-q
+      std::array<double,3> kmq_bohr = {kpts.bohr[ik][0] - qpts.bohr[iq][0],
+                                       kpts.bohr[ik][1] - qpts.bohr[iq][1],
+                                       kpts.bohr[ik][2] - qpts.bohr[iq][2]};
+      // generate v(k-q+G)
+      bkt::vcoul(gvecs_FFT.bohr(), kmq_bohr, 0.0, vqg);
+
+      // band loop
+      for (size_t a = 0; a < nbnd; a++ ) {
+        //std::cout << "  a = " << a << "\n";
+        for (size_t i = 0; i < nbnd; i++) {
+          conj_mul_to_tmp(&unkr_fftbox(ik,i,0,0,0), &unkr_fftbox(iq,a,0,0,0), l_tmp_raw, nfft);
+          ifft3_r2g.exec(l_tmp_raw, l_tmp_raw, scale);
+          // l_tmp_raw = vol/nfft * fft(uaq(r).conj * (uik(r))).conj 
+          // Note, bcz of the conjugation, we use ifft here instead of fft
+          for (size_t b = 0; b < nbnd; b++) {
+            for (size_t j = 0; j < nbnd; j++) {
+              conj_mul_to_tmp(&unkr_fftbox(iq,b,0,0,0), &unkr_fftbox(ik,j,0,0,0), r_tmp_raw, nfft);
+              fft3_r2g.exec(r_tmp_raw, r_tmp_raw, scale);
+              // r_tmp_raw = vol/nfft * fft(ubq(r).conj * (ujk(r)))
+
+              // exx_elem = 1/vol * sum_G ( l_tmp_raw(G) * vqg(G) * r_tmp_raw(G) )
+              // we first do element-wise multiplication of tmp arrays
+              std::transform(std::execution::par_unseq,
+                l_tmp_raw, l_tmp_raw + nfft, r_tmp_raw, r_tmp_raw,
+              [&inv_vol](auto a, auto b) { return inv_vol * a * b; });
+              // now r_tmp_raw has (1/vol) * l_tmp_raw(G) * r_tmp_raw(G)
+              // then do dot product with vqg
+              Kexx(ik,iq,a,b,i,j) = std::inner_product(r_tmp_raw, r_tmp_raw + nfft, vqg, cplx(0.0, 0.0));
+            }
+          }
         }
       }
-    }
-  }
+      //  print(f"    Finished computing Kexx for ik = {ik+1} and iq = {iq+1}")
+      //  print(f"    Time taken: {_tfkq - _tikq: 0.3f} seconds")
+      auto _tfkq = std::chrono::steady_clock::now();
+      std::cout << "\n";
+      std::cout << "    Finished computing Kexx for ik = " << ik+1 << " and iq = " << iq+1 << "\n";
+      std::chrono::duration<double> elapsed = _tfkq - _tikq;
+      std::cout << std::format("    Time taken: {0:0.3f} seconds", elapsed.count()) << "\n";
+
+    } // end of iq loop
+  } // end of ik loop
+
+
+
 
   std::cout << "    Finished EXX tensor loop \n";
+  // write Kexx to file
+  bkt::write_kexx("Kexx.h5", Kexx_raw, kpts.nk, qpts.nk, nbnd);
 
+  // clean up
+  free(vqg);
+  free(Kexx_raw);
   free(unkr_fftbox_raw);
   free(l_tmp_raw);
   free(r_tmp_raw);
   std::cout << "\n\n\n";
   now = std::time(nullptr);
+  auto final_time = std::chrono::steady_clock::now();
+  // compute and print elapsed time in hh:mm:ss
+  auto total_elapsed = final_time - init_time;
+  //std::cout << std::format("     Elapsed time: {:%T}", total_elapsed) << "\n";
+
   std::cout << "     This run was termiated on: " << std::asctime(std::localtime(&now)) << "\n";
 
   std::cout << "=------------------------------------------------------------------------------=\n";

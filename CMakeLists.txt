@@ -19,7 +19,7 @@ execute_process(
 # Pass it to the compiler as a macro
 add_definitions(-DGIT_COMMIT_HASH=\"${GIT_COMMIT_HASH}\")
 
-option(BKT_CUDA "Use <cuda/std/mdspan> backend" OFF)
+option(BKT_CUDA "Use <cuda/std/mdspan> backend" ON)
 # how to add compile definitions
 if (BKT_CUDA)
   message(STATUS "Using CUDA mdspan backend")
@@ -41,5 +41,17 @@ link_directories(${FFTW_DIR})
 add_executable(bkt.x main.cpp src/fft/fftw.cpp)
 target_include_directories(bkt.x PUBLIC
   "${CMAKE_SOURCE_DIR}/include")
+
+target_compile_options(bkt.x PUBLIC
+    -O3 -fast             # high opt
+    -tp=native            # tune for host CPU
+    -stdpar=multicore     # std::execution::par/par_unseq on CPU threads
+    -Minfo=opt            # report vectorization/parallelization
+  )
+
+target_link_options(bkt.x PUBLIC
+    -stdpar=multicore     # required at link for stdpar runtime
+  )
+
 
 target_link_libraries(bkt.x hdf5 fftw3 fftw3_threads) # Linking double-precision threaded FFTW

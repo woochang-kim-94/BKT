@@ -1,5 +1,7 @@
 #include "bkt/fft/fftw.hpp"
 #include <algorithm>
+#include <execution>
+//#include "bkt/common.hpp"
 
 namespace bkt::fft {
 FFTDriver::FFTDriver(int nr1, int nr2, int nr3, int direction, int nthreads)
@@ -14,11 +16,15 @@ FFTDriver::FFTDriver(int nr1, int nr2, int nr3, int direction, int nthreads)
   int n[3]     = { _nr1, _nr2, _nr3 };
   int embed[3] = { _nr1, _nr2, _nr3 };
 
+  // scratch buffer to plan
+  fftw_complex* scratch_in  = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * _dist);
+
   _plan = fftw_plan_many_dft(
       /*rank*/3, n, /*howmany*/1,
-      /*in*/  nullptr, embed, /*istride*/1, /*idist*/_dist,
-      /*out*/ nullptr, embed, /*ostride*/1, /*odist*/_dist,
-      /*direction*/ _direction, FFTW_ESTIMATE);
+      /*in*/  scratch_in, embed, /*istride*/1, /*idist*/_dist,
+      /*out*/ scratch_in, embed, /*ostride*/1, /*odist*/_dist,
+      /*direction*/ _direction, FFTW_MEASURE);
+  fftw_free(scratch_in);
 }
 
 FFTDriver::~FFTDriver() {
@@ -32,8 +38,9 @@ void FFTDriver::exec(cplx* data_in, cplx* data_out, double scale) const {
       reinterpret_cast<fftw_complex*>(data_out));
 
   const size_t total = static_cast<std::size_t>(_dist);
-  std::transform(data_out, data_out + total, data_out,
-                 [scale](auto z){ return z * scale; });
+  //std::transform(std::execution::par_unseq,
+  //               data_out, data_out + total, data_out,
+  //               [scale](auto z){ return z * scale; });
 }
 
 
@@ -48,10 +55,16 @@ BatchFFTDriver::BatchFFTDriver(int nbnd, int nr1, int nr2, int nr3,
   int n[3]     = {_nr1, _nr2, _nr3}; 
   int embed[3] = {_nr1, _nr2, _nr3}; // physical dimensions of the output array. without padding it is the same as n
   // we assume input and output have the same layout
+
+  // scratch buffer to plan
+  //fftw_complex* scratch_in  = (fftw_complex*)fftw_malloc(sizeof(fftw_complex) * _dist * _nbnd);
+
+
   _plan = fftw_plan_many_dft(3, n, _nbnd,
                              /*in*/  nullptr, embed, /*istride*/1, /*idist*/_dist,
                              /*out*/ nullptr, embed, /*ostride*/1, /*odist*/_dist,
                              _direction, FFTW_ESTIMATE);
+  //fftw_free(scratch_in);
 }
 
 BatchFFTDriver::~BatchFFTDriver() {
@@ -66,7 +79,8 @@ void BatchFFTDriver::exec(cplx* data_in, cplx* data_out, const double scale) con
   const size_t total = size_t(_nbnd * _nr1 * _nr2 * _nr3);
 
   // WK: scale the output. later we add an parallel version if needed
-  std::transform(data_out, data_out + total, data_out, [scale](auto z){ return z * scale; });
+  std::transform(std::execution::par_unseq,
+                 data_out, data_out + total, data_out, [scale](auto z){ return z * scale; });
 }
 
 

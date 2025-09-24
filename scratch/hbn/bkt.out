@@ -1,4 +1,4 @@
-     Starts on: Wed Sep 17 15:56:30 2025
+     Starts on: Wed Sep 24 11:01:05 2025
  
         ____   _  __ _______ 
        |  _ \ | |/ /|__   __|
@@ -7,7 +7,7 @@
        | |_) || . \    | |   
        |____/ |_|\_\   |_|   
   
-     Git commit: a758e5e
+     Git commit: 6d81d9a
 
      Woochang Kim (2025) 
      woochang_kim@berkeley.edu 
@@ -305,9 +305,16 @@ After ifft, nbnd = 1, norm = +9.99999999999990230e-01
 After ifft, nbnd = 2, norm = +1.00000000000000155e+00
 After ifft, nbnd = 3, norm = +9.99999999999998557e-01
 
+    Starting EXX tensor loop 
+  a = 0
+  a = 1
+  a = 2
+  a = 3
+    Finished EXX tensor loop 
 
 
-     This run was termiated on: Wed Sep 17 15:56:31 2025
+
+     This run was termiated on: Wed Sep 24 11:01:07 2025
 
 =------------------------------------------------------------------------------=
    JOB DONE. 
