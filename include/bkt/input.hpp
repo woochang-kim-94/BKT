@@ -12,6 +12,9 @@
 namespace bkt {
 
 struct Config {
+  // system configuration
+  int nthread = 1;
+
   // scalars
   std::string prefix = "";
   std::string carrier_type = "full";   // "elec", "hole", "full"

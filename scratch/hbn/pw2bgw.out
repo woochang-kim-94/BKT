@@ -1,5 +1,5 @@
 
-     Program PW2BGW v.7.3.1 starts on  8Sep2025 at 17:26:45 
+     Program PW2BGW v.7.3.1 starts on 26Sep2025 at 11:45:24 
         Git branch: HEAD
         Last git commit: 7fd60c9bc9fe7a7d1fe6f1049f4afba0eab9aeef-dirty
         Last git commit date: Thu Feb 29 10:18:05 2024 +0000
@@ -20,7 +20,7 @@
 
      MPI processes distributed on     1 nodes
      R & G space division:  proc/nbgrp/npool/nimage =      32
-     485904 MiB available memory on the printing compute node when the environment starts
+     484847 MiB available memory on the printing compute node when the environment starts
 
 
      Reading xml data from directory:
@@ -59,12 +59,12 @@
      done write_kih
 
 
-     write_wfng   :      0.01s CPU      0.14s WALL (       1 calls)
+     write_wfng   :      0.01s CPU      0.11s WALL (       1 calls)
 
-     PW2BGW       :      0.66s CPU      2.17s WALL
+     PW2BGW       :      0.42s CPU      1.45s WALL
 
 
-   This run was terminated on:  17:26:47   8Sep2025            
+   This run was terminated on:  11:45:26  26Sep2025            
 
 =------------------------------------------------------------------------------=
    JOB DONE.

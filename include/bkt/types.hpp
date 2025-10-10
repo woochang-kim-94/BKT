@@ -18,6 +18,13 @@ using cplx = std::complex<double>;
   #define NUM_DIGITS 8
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+    // This thing covers gcc, clang, nvc++ 
+    #define RESTRICT __restrict__
+#else
+    #define RESTRICT
+#endif
+
 // ---- aligned allocator (POSIX) ----
 #include <cstdlib>
 

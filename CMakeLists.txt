@@ -38,19 +38,19 @@ include_directories(${HDF5_DIR}/include/)
 # add global link directories
 link_directories(${FFTW_DIR}) 
 
-add_executable(bkt.x main.cpp src/fft/fftw.cpp)
+add_executable(bkt.x main.cpp src/fft/fftw.cpp src/math_utils.cpp)
 target_include_directories(bkt.x PUBLIC
   "${CMAKE_SOURCE_DIR}/include")
 
 target_compile_options(bkt.x PUBLIC
-    -O3 -fast             # high opt
-    -tp=native            # tune for host CPU
-    -stdpar=multicore     # std::execution::par/par_unseq on CPU threads
-    -Minfo=opt            # report vectorization/parallelization
+    -fast             # high opt
+    -tp=zen3            # tune for host CPU
+    -mp                 
+    -stdpar     # std::execution::par/par_unseq on CPU threads
   )
 
 target_link_options(bkt.x PUBLIC
-    -stdpar=multicore     # required at link for stdpar runtime
+    -stdpar     # required at link for stdpar runtime
   )
 
 

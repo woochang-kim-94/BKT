@@ -23,7 +23,7 @@ FFTDriver::FFTDriver(int nr1, int nr2, int nr3, int direction, int nthreads)
       /*rank*/3, n, /*howmany*/1,
       /*in*/  scratch_in, embed, /*istride*/1, /*idist*/_dist,
       /*out*/ scratch_in, embed, /*ostride*/1, /*odist*/_dist,
-      /*direction*/ _direction, FFTW_MEASURE);
+      /*direction*/ _direction, FFTW_PATIENT);
   fftw_free(scratch_in);
 }
 
@@ -37,10 +37,10 @@ void FFTDriver::exec(cplx* data_in, cplx* data_out, double scale) const {
       reinterpret_cast<fftw_complex*>(data_in),
       reinterpret_cast<fftw_complex*>(data_out));
 
-  const size_t total = static_cast<std::size_t>(_dist);
-  std::transform(std::execution::par_unseq,
-                 data_out, data_out + total, data_out,
-                 [scale](auto z){ return z * scale; });
+  //const size_t total = static_cast<std::size_t>(_dist);
+  //std::transform(/*std::execution::par_unseq,*/ // WK: conflict with nvc++ 
+  //               data_out, data_out + total, data_out,
+  //               [scale](auto z){ return z * scale; });
 }
 
 
@@ -79,8 +79,8 @@ void BatchFFTDriver::exec(cplx* data_in, cplx* data_out, const double scale) con
   const size_t total = size_t(_nbnd * _nr1 * _nr2 * _nr3);
 
   // WK: scale the output. later we add an parallel version if needed
-  std::transform(std::execution::par_unseq,
-                 data_out, data_out + total, data_out, [scale](auto z){ return z * scale; });
+  //std::transform(/*std::execution::par_unseq,*/ // WK: conflict with nvc++
+  //               data_out, data_out + total, data_out, [scale](auto z){ return z * scale; });
 }
 
 
