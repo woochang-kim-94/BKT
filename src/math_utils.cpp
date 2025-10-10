@@ -25,15 +25,14 @@ void conj_mul_to_tmp(const cplx* RESTRICT xi_q,
 }
 
 cplx kexx_elem(const cplx* RESTRICT ltmp,
-                  const cplx* RESTRICT rtmp,
-                  const double* RESTRICT vqg,
-                  double scale,
-                  size_t ng) noexcept {
+               const cplx* RESTRICT rtmp,
+               const double* RESTRICT vqg,
+               double scale,
+               size_t ng) noexcept {
   // all arrays are alinged            
   auto* _ltmp = std::assume_aligned<AVX_ALIGN>(ltmp);
   auto* _rtmp = std::assume_aligned<AVX_ALIGN>(rtmp);
   auto* _vqg  = std::assume_aligned<AVX_ALIGN>(vqg);
-  cplx sum(0.0, 0.0);
   double sr = 0.0, si = 0.0;
 
   #pragma omp simd aligned(_ltmp,_rtmp,_vqg:AVX_ALIGN) reduction(+:sr,si)
@@ -48,7 +47,7 @@ cplx kexx_elem(const cplx* RESTRICT ltmp,
     si += w * (ar*bi + ai*br);
     //sum += scale * _ltmp[i] * _rtmp[i] * _vqg[i];
   }
-  return sum;
+  return cplx(sr, si);
 }
 
 } // namespace bkt
