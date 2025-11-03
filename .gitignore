@@ -1,8 +1,10 @@
 # gitignore file for C++ examples
 # We ignore build artifacts and temporary files
 # vscode setting
+# developr environment settings
 .vscode/
 .cache/
+complie_commands.json
 
 # For cmake builds we ignore the build directory
 /build/
