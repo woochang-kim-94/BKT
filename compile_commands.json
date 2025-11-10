@@ -1,0 +1,20 @@
+[
+{
+  "directory": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/build",
+  "command": "/opt/cray/pe/craype/2.7.32/bin/CC -DGIT_COMMIT_HASH=\\\"f83472f\\\" -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/external/mdspan/include -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/include -I/include -std=c++20 -Ofast -march=native -funroll-loops -ffast-math -flto=auto -fopenmp -fopenmp -o CMakeFiles/bkt.x.dir/main.cpp.o -c /global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/main.cpp",
+  "file": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/main.cpp",
+  "output": "CMakeFiles/bkt.x.dir/main.cpp.o"
+},
+{
+  "directory": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/build",
+  "command": "/opt/cray/pe/craype/2.7.32/bin/CC -DGIT_COMMIT_HASH=\\\"f83472f\\\" -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/external/mdspan/include -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/include -I/include -std=c++20 -Ofast -march=native -funroll-loops -ffast-math -flto=auto -fopenmp -fopenmp -o CMakeFiles/bkt.x.dir/src/fft/fftw.cpp.o -c /global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/src/fft/fftw.cpp",
+  "file": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/src/fft/fftw.cpp",
+  "output": "CMakeFiles/bkt.x.dir/src/fft/fftw.cpp.o"
+},
+{
+  "directory": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/build",
+  "command": "/opt/cray/pe/craype/2.7.32/bin/CC -DGIT_COMMIT_HASH=\\\"f83472f\\\" -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/external/mdspan/include -I/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/include -I/include -std=c++20 -Ofast -march=native -funroll-loops -ffast-math -flto=auto -fopenmp -fopenmp -o CMakeFiles/bkt.x.dir/src/math_utils.cpp.o -c /global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/src/math_utils.cpp",
+  "file": "/global/cfs/cdirs/mp149/gsharing/wkim/project/blochtools/src/math_utils.cpp",
+  "output": "CMakeFiles/bkt.x.dir/src/math_utils.cpp.o"
+}
+]

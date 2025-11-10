@@ -59,8 +59,8 @@ The maximum error between matrix elements max is below 1e-6 a.u.
 
 ## Performance Benchmark
 
-Results were obtained for hBN with a fixed FFT grid and k-point sampling with OMP_THREADS = 1.
-All benchmarks were performed on the CPU node of Purmultter.
+Results were obtained for hBN with a fixed FFT grid and k-point sampling.
+All benchmarks were performed on the CPU node of Perlmutter.
 
 | # of MPI ranks | Wall time (s) | 
 |----------------:|--------------:|

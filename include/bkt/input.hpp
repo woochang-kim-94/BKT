@@ -36,6 +36,7 @@ struct Config {
   // nk x 3 k-points in crystal (fractional) coordinates
   // Note, we don't know the "nk" beforehand, so we use dynamic array vector and resize later after we read "nk"
   size_t nk = 0; // number of k-points
+  size_t nbnd = 0; // number of bands (not read from input, but may be set later)
   std::vector<std::array<double,3>> kpts_crys; 
 };
 
@@ -196,6 +197,7 @@ inline void set_scalar(Config& cfg, const std::string& key, const std::string& v
   else if (k == "algo")             cfg.algo = parse_string(val);
   else if (k == "celldm(1)")        cfg.celldm1 = parse_double(val);
   else if (k == "nk")               cfg.nk = parse_size_t(val);
+  else if (k == "nbnd")             cfg.nbnd = parse_size_t(val);
   else {
     // Ignore unknown keys quietly (or throw if you prefer)
     // throw std::runtime_error("Unknown key: " + key);
@@ -258,6 +260,8 @@ inline Config parse_input(const std::string& filename) {
   // Quick sanity; if any of cfg.FFTgrid is non-positive, throw 
   if (cfg.FFTgrid[0] <= 0 || cfg.FFTgrid[1] <= 0 || cfg.FFTgrid[2] <= 0)
     throw std::runtime_error("FFT grid (nr1,nr2,nr3) must be set to positive integers.");
+  if (cfg.nbnd == 0)
+    throw std::runtime_error("Number of bands nbnd must be set and > 0.");
 
   return cfg;
 }
