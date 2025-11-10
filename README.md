@@ -14,7 +14,7 @@ To build **BlochKernelTool (BKT)**, the following software and libraries are req
 ### Core
 - **C++20-compatible compiler**  
   (For CUDA builds, nvc++ is required)
-- **CMake ≥ 3.25**
+- **CMake**
 - **MPI** 
 - **HDF5** 
 
@@ -39,8 +39,6 @@ To ensure portability, BKT includes the **Kokkos reference implementation** of `
 ## Build Instructions
 
 ```bash
-git clone https://github.com/woochangkim/BlochKernelTool.git
-cd BlochKernelTool
 mkdir build && cd build
 cmake ..
 make -j
