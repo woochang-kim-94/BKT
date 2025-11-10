@@ -4,6 +4,8 @@ prefix = "hBN"
 
 noncolin = False
 
+nbnd = 4
+
 #FFTgrid
 nr1 = 20
 nr2 = 20 

@@ -98,6 +98,8 @@ int main(int argc, char** argv) {
     std::cout << "     prefix: " << cfg.prefix << "\n";
     std::cout << "     carrier_type: " << cfg.carrier_type << "\n";
     std::cout << "     noncolin: " << std::boolalpha << cfg.noncolin << "\n";
+    std::cout << "     nk: " << cfg.nk << "\n";
+    std::cout << "     nbnd: " << cfg.nbnd << "\n";
     std::cout << "     FFT grid: " << cfg.FFTgrid[0] << " " << cfg.FFTgrid[1] << " " << cfg.FFTgrid[2] << "\n";
     std::cout << "     screening_parameter: " << cfg.screening_parameter << "\n";
     std::cout << "     use_saveKexx: " << cfg.use_saveKexx << "\n";
@@ -180,7 +182,7 @@ int main(int argc, char** argv) {
   // 3. Main calculation
   // 3.1 Read wavefunctions
   // define gvecs container
-  size_t nbnd = 4; // HARD-CODED !!!!
+  size_t nbnd = cfg.nbnd; 
   auto unkr_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(cfg.nk * nbnd * nr1 * nr2 * nr3);
   bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkr_fftbox(unkr_fftbox_raw, cfg.nk, nbnd, nr1, nr2, nr3);
 
