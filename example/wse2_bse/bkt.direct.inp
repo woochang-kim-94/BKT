@@ -1,0 +1,38 @@
+prefix = "WSe2"
+
+noncolin = True
+
+# FFT grid: must match QE's printed "Dense grid ... FFT dimensions"
+nr1 = 25
+nr2 = 25
+nr3 = 192
+
+CELL_PARAMETERS ang
+   3.280000000000   0.000000000000   0.000000000000
+   1.640000000000   2.840563324400   0.000000000000
+   0.000000000000   0.000000000000  25.000000000000
+
+# eps^-1 comes in as a sparse matrix over FFT-box offsets. Build it first:
+#   python3 tools/fold_epsmat.py bkt.direct.inp epsmat.h5 eps0mat.h5 \
+#          -q qpts.txt -o w.bkt.h5
+# where qpts.txt is the q-grid the kernel will fold k1-k2 onto.
+w_file = "w.bkt.h5"
+
+calculation = "bse_direct"
+val_bands  = 45 46
+cond_bands = 47 48
+bare_coulomb_cutoff = 40.0   # Ry, = bsemat.h5 bse_header/params/ecutg
+
+debug = True
+
+K_POINTS crystal
+9
+   0.000000000000000  0.000000000000000  0.000000000000000
+   0.000000000000000  0.333333333333333  0.000000000000000
+   0.000000000000000 -0.333333333333333  0.000000000000000
+   0.333333333333333  0.000000000000000  0.000000000000000
+   0.333333333333333  0.333333333333333  0.000000000000000
+   0.333333333333333 -0.333333333333333  0.000000000000000
+  -0.333333333333333  0.000000000000000  0.000000000000000
+  -0.333333333333333  0.333333333333333  0.000000000000000
+  -0.333333333333333 -0.333333333333333  0.000000000000000

@@ -21,12 +21,12 @@ struct Kpoints {
    * @brief Construct Kpoints from crystal coordinates and Lattice and convert to Bohr^-1.
    * The inputs are all small data that can be passed by value.
    * @param lattice Lattice object containing the lattice vectors
-   * @param _crys nk x 3 array of k-points in crystal (fractional) coordinates
+   * @param crys_in nk x 3 array of k-points in crystal (fractional) coordinates
    */
-  Kpoints(bkt::Lattice _lattice, std::vector<std::array<double, 3>> _crys, size_t _nk) {
-    lattice = _lattice;
-    nk = _nk;
-    crys = _crys;
+  Kpoints(bkt::Lattice lattice_in, std::vector<std::array<double, 3>> crys_in, size_t nk_in) {
+    lattice = lattice_in;
+    nk = nk_in;
+    crys = crys_in;
     bohr.resize(nk);
 
     // Convert to Bohr^-1 using the reciprocal lattice vectors
@@ -46,30 +46,30 @@ struct Gvectors {
   size_t ng{}; // number of G-vectors. Note ng does not need to be equal to nr1*nr2*nr3
   
   private: 
-  std::vector<int> _hkls{}; // zero frequency centered Miller indices of G-vectors. Size: ng x 3
-  std::vector<double> _bohr{}; // G-vectors in Bohr^-1. Size: ng x 3
+  std::vector<int> hkls_{}; // zero frequency centered Miller indices of G-vectors. Size: ng x 3
+  std::vector<double> bohr_{}; // G-vectors in Bohr^-1. Size: ng x 3
 
   public:
 
   Gvectors() = default;
 
-  Gvectors(bkt::Lattice _lattice) {
-    lattice = _lattice;
+  Gvectors(bkt::Lattice lattice_in) {
+    lattice = lattice_in;
   }
 
   /**
    * @brief Construct Gvectors from Lattice and FFT grid size.
    * The inputs are all small data that can be passed by value.
    * @param lattice Lattice object containing the lattice vectors
-   * @param _FFTgrid 3-element array of FFT grid size in each direction
+   * @param FFTgrid_in 3-element array of FFT grid size in each direction
    */
-  Gvectors(bkt::Lattice _lattice, std::array<size_t,3> _FFTgrid) {
-    lattice = _lattice;
-    FFTgrid = _FFTgrid;
+  Gvectors(bkt::Lattice lattice_in, std::array<size_t,3> FFTgrid_in) {
+    lattice = lattice_in;
+    FFTgrid = FFTgrid_in;
     ng = FFTgrid[0] * FFTgrid[1] * FFTgrid[2];
     // construct hkls and bohr
-    _hkls.resize(ng * 3);
-    _bohr.resize(ng * 3);
+    hkls_.resize(ng * 3);
+    bohr_.resize(ng * 3);
     // hkls
     fill_hkls();
     // bohr
@@ -77,28 +77,28 @@ struct Gvectors {
   }
 
   auto hkls() noexcept {
-    return bkt::mdspan<int, bkt::dyn, bkt::dyn>(_hkls.data(), ng, 3);
+    return bkt::mdspan<int, bkt::dyn, bkt::dyn>(hkls_.data(), ng, 3);
   }
   auto hkls() const noexcept {
-    return bkt::mdspan<const int, bkt::dyn, bkt::dyn>(_hkls.data(), ng, 3);
+    return bkt::mdspan<const int, bkt::dyn, bkt::dyn>(hkls_.data(), ng, 3);
   }
   auto bohr() noexcept {
-    return bkt::mdspan<double, bkt::dyn, bkt::dyn>(_bohr.data(), ng, 3);
+    return bkt::mdspan<double, bkt::dyn, bkt::dyn>(bohr_.data(), ng, 3);
   }
   auto bohr() const noexcept {
-    return bkt::mdspan<const double, bkt::dyn, bkt::dyn>(_bohr.data(), ng, 3);
+    return bkt::mdspan<const double, bkt::dyn, bkt::dyn>(bohr_.data(), ng, 3);
   }
   auto hkls_data() noexcept {
-    return _hkls.data();
+    return hkls_.data();
   }
   auto hkls_data() const noexcept {
-    return _hkls.data();
+    return hkls_.data();
   }
   auto bohr_data() noexcept {
-    return _bohr.data();
+    return bohr_.data();
   }
   auto bohr_data() const noexcept {
-    return _bohr.data();
+    return bohr_.data();
   }
 
   /**
@@ -118,12 +118,12 @@ struct Gvectors {
     auto gvecs_hkls = hkls();
     
     std::size_t ig = 0;
-    for (std::size_t _h = 0; _h < nr1; ++_h) {
-      const int h = fft_signed(static_cast<int>(_h), static_cast<int>(nr1));
-      for (std::size_t _k = 0; _k < nr2; ++_k) {
-        const int k = fft_signed(static_cast<int>(_k), static_cast<int>(nr2));
-        for (std::size_t _l = 0; _l < nr3; ++_l) {
-          const int l = fft_signed(static_cast<int>(_l), static_cast<int>(nr3));
+    for (std::size_t ih = 0; ih < nr1; ++ih) {
+      const int h = fft_signed(static_cast<int>(ih), static_cast<int>(nr1));
+      for (std::size_t ik = 0; ik < nr2; ++ik) {
+        const int k = fft_signed(static_cast<int>(ik), static_cast<int>(nr2));
+        for (std::size_t il = 0; il < nr3; ++il) {
+          const int l = fft_signed(static_cast<int>(il), static_cast<int>(nr3));
           gvecs_hkls(ig, 0) = h;
           gvecs_hkls(ig, 1) = k;
           gvecs_hkls(ig, 2) = l;

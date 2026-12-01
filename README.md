@@ -1,72 +1,63 @@
-# BlochKernelTool (BKT)
+# Bloch Kernel Tool (BKT)
 
-**BlochKernelTool (BKT)** is a high-performance computing program for computing various interaction kernels in the Bloch basis.  
-The current version supports the evaluation of **electron-repulsion integrals (ERI)** with the **bare Coulomb interaction**.  
-Future versions will include ERIs with the **screened Coulomb interaction** and the **Bethe–Salpeter equation (BSE) kernel**.  
-BKT currently supports direct interface with **Quantum ESPRESSO** and SIESTA (experimental) for wavefunction input.
+**Bloch Kernel Tool (BKT)** computes interaction kernels in the Bloch basis. It runs on both CPUs and GPUs, while maintaining a close resemblance between the two backends for readability.
 
----
+It computes:
+
+- the **Bethe–Salpeter equation (BSE) kernel**: the exchange term with the bare Coulomb interaction and the direct term with the screened interaction, at zero or finite exciton momentum;
+- **electron-repulsion integrals (ERI)** with the bare Coulomb interaction.
+
+Wavefunctions are read from **Quantum ESPRESSO**; SIESTA is supported through a converter (experimental). The screening is read from **BerkeleyGW**.
+
+<p align="center">
+  <img src="docs/eps2_moire_wse2.png" width="480" alt="Imaginary part of the dielectric function of a WSe2/WS2 moiré superlattice">
+</p>
+
+Imaginary part of the dielectric function of the WSe<sub>2</sub>/WS<sub>2</sub> moiré superlattice including 3,903 atoms, from the BSE on a 6×6 k-grid with 20 valence and 20 conduction bands, including spin-orbit coupling. Computing the two BSE kernels took 56 GPU-hours on 16 NVIDIA A100 GPUs, about 3.5 hours of wall time.
 
 ## Requirements
 
-To build **BlochKernelTool (BKT)**, the following software and libraries are required:
+- GCC 13 or newer, CMake, MPI, HDF5
+- FFTW3 (CPU build)
+- CUDA Toolkit with cuFFT (GPU build; compiled with `nvcc`, using GCC as the host compiler)
 
-### Core
-- **C++20-compatible compiler**  
-  (For CUDA builds, nvc++ is required)
-- **CMake**
-- **MPI** 
-- **HDF5** 
-
-### Libraries
-- **FFTW3** (for CPU FFT backend)  
-
-### GPU Backend (under development)
-- **CUDA Toolkit**
-- **cuFFT** (for GPU FFT backend)
+Tested with GCC 14 and CUDA 13.2.
 
 ### Note on `mdspan`
 
-BKT relies on **`mdspan`**, a lightweight, non-owning, multi-dimensional array view that enables efficient tensor manipulation on both host and device memory.  
-Although `mdspan` is officially included in the **C++23 standard**, most compilers have not yet fully implemented it.  
-To ensure portability, BKT includes the **Kokkos reference implementation** of `mdspan`.  
+BKT relies on **`mdspan`**, a lightweight, non-owning, multi-dimensional array view that enables efficient tensor manipulation on both host and device memory.
+Although `mdspan` is part of the **C++23 standard**, most compilers have not yet fully implemented it, so BKT includes the **Kokkos reference implementation** as a git submodule (`external/mdspan`).
 
-- For **CPU builds**, compilation uses the Kokkos `mdspan` implementation.  
-- For **GPU builds**, BKT utilizes the `mdspan` implementation included in the **CUDA Toolkit**.  
+- **CPU builds** use the Kokkos `mdspan` implementation.
+- **GPU builds** use the `mdspan` implementation included in the **CUDA Toolkit**.
 
----
-
-## Build Instructions
+## Build
 
 ```bash
-mkdir build && cd build
-cmake ..
-make -j
+git submodule update --init
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DFFTW_DIR=<fftw>/lib -DFFTW_INC=<fftw>/include -DHDF5_DIR=<hdf5>
+cmake --build build -j
 ```
-For CUDA build, add -DBKT_CUDA=ON.
 
---- 
+Add `-DBKT_CUDA=ON -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=g++` for the GPU build.
 
-## Validation of ERI Kernel
+## Documentation
 
-The figure below compares matrix elements of the ERIs (exchange part) computed by **BlochKernelTool (BKT)** with those obtained from **Quantum ESPRESSO (QE)**.  
-The maximum error between matrix elements max is below 1e-6 a.u.
+- [`docs/INPUT.md`](docs/INPUT.md): how to run `bkt.x` and every input key.
+- [`docs/conventions.pdf`](docs/conventions.pdf): the physics and conventions, file formats, and the correspondence with BerkeleyGW (source: `docs/conventions.tex`).
 
-<p align="center">
-  <img src="example/hbn/comparison_scatter.png" width="400" alt="Comparison of ERI matrix elements">
-</p>
+## Tests
 
+The regression suite runs on monolayer WSe2; the reference data (about 170 MB) are attached to the GitHub release.
 
-## Performance Benchmark
+```bash
+tests/fetch_refdata.sh <dir> && export BKT_REFDATA=<dir>/bkt-refdata
+python3 tests/regression.py --run --golden --srun "srun -n 9 -c 2"
+```
 
-Results were obtained for hBN with a fixed FFT grid and k-point sampling.
-All benchmarks were performed on the CPU node of Perlmutter.
+See [`tests/README.md`](tests/README.md).
 
-| # of MPI ranks | Wall time (s) | 
-|----------------:|--------------:|
-| 1               | 791           |
-| 2               | 398           |
-| 4               | 203           |
-| 8               | 108           |
-| 16              | 71            |
-| 32              | 63            |
+## License
+
+MIT, see [`LICENSE`](LICENSE). Copyright (c) 2025-2026 Woochang Kim.

@@ -3,6 +3,12 @@
 namespace bkt::phys {
   // Tolerances
   inline constexpr double TOL6      = 1.0E-6;
+  /**
+   * Guard for "is this the q+G = 0 element". Not a physical scale: the head is
+   * an identity and is exactly zero in floating point, so this only catches a
+   * bug. TOL6 was too coarse -- see the note in vcoul().
+   */
+  inline constexpr double TOL12     = 1.0E-12;
   inline constexpr double TOL8      = 1.0E-8;
   inline constexpr double TOL10     = 1.0E-10;
 

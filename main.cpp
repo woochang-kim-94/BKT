@@ -7,9 +7,10 @@
 #include <execution>
 #include <omp.h>
 #include <H5Cpp.h>
-using namespace H5;
 #include "bkt/common.hpp"
 #include "bkt/input.hpp"
+#include "bkt/pairgrid.hpp"
+#include "bkt/finiteq.hpp"
 #include "bkt/lattice.hpp"
 #include "bkt/mdspan.hpp"
 #include "bkt/fft/fftw.hpp"
@@ -17,10 +18,18 @@ using namespace H5;
 #include "bkt/vcoul_generator.hpp"
 #include "bkt/bkt_io.hpp"
 #include "bkt/math_utils.hpp"
+#include "bkt/unkr_cache.hpp"
+#include "bkt/wfc_io.hpp"
+#include "bkt/dvec.hpp"
+#include "bkt/planner.hpp"
+#include "bkt/device.hpp"
+#include "bkt/git_commit.hpp"
+#include "bkt/epsinv.hpp"
+#include "bkt/drivers/exchange_kernel.hpp"
+#include "bkt/drivers/bse_exchange.hpp"
+#include "bkt/epsmat.hpp"
+#include "bkt/drivers/bse_direct.hpp"
 
-#ifndef GIT_COMMIT_HASH
-#define GIT_COMMIT_HASH "unknown"
-#endif
 
 
 template<class Duration>
@@ -37,29 +46,12 @@ void print_hms_no_ms(Duration d) {
 }
 
 
-/**
- * @brief Compute the norm of a band in the FFT box in real space
- * @param fftbox pointer to the FFT box  (nr1, nr2, nr3)
- * @param b The band index
- * @param dvol The volume element in real space
- * @return The norm of the band
- */
-double band_rnorm(cplx* fftbox, size_t nfft, std::size_t ibnd, double dvol) 
-{
-  // Parallel + vectorized:
-  double sum = std::transform_reduce( // parallel + vectorized
-                                     fftbox, fftbox + nfft, 0.0,
-                                     std::plus<>{},
-                                     [](auto z) noexcept { return std::norm(z); });
-
-  return sum * dvol;
-}
-
 int main(int argc, char** argv) {
   MPI_Init(&argc, &argv);
   int rank, size;
   MPI_Comm_rank(MPI_COMM_WORLD, &rank);
   MPI_Comm_size(MPI_COMM_WORLD, &size);
+  bkt::bind_device(MPI_COMM_WORLD);
   std::time_t now = std::time(nullptr);
   auto init_time = std::chrono::steady_clock::now();
   if (rank == 0) {
@@ -89,15 +81,25 @@ int main(int argc, char** argv) {
     std::cout << "     Reading input from: " << input_file << "\n";
   }
 
-  // 1.1 Call parser (just echo for now)
+  // 1.1 Parse
   bkt::Config cfg = bkt::parse_input(input_file);
-  // set number of threads
-  cfg.nthread = omp_get_max_threads();
-  
+
+  // The BSE drivers touch only the band window, so nbnd is derived here rather
+  // than read: whatever the input said would be overwritten anyway. Done before
+  // the echo below so what is printed is the window actually used.
+  if (cfg.calculation == "bse_exchange" || cfg.calculation == "bse_direct") {
+    if (cfg.val_bnd_min == 0 || cfg.cond_bnd_min == 0)
+      throw std::runtime_error(cfg.calculation + " requires val_bands and cond_bands");
+    const size_t bmin = std::min(cfg.val_bnd_min, cfg.cond_bnd_min);
+    const size_t bmax = std::max(cfg.val_bnd_max, cfg.cond_bnd_max);
+    cfg.band_offset = bmin - 1;
+    cfg.nbnd = bmax - bmin + 1;
+  }
   if (rank == 0) {
     std::cout << "     prefix: " << cfg.prefix << "\n";
     std::cout << "     carrier_type: " << cfg.carrier_type << "\n";
     std::cout << "     noncolin: " << std::boolalpha << cfg.noncolin << "\n";
+    std::cout << "     npol: " << cfg.npol << "\n";
     std::cout << "     nk: " << cfg.nk << "\n";
     std::cout << "     nbnd: " << cfg.nbnd << "\n";
     std::cout << "     FFT grid: " << cfg.FFTgrid[0] << " " << cfg.FFTgrid[1] << " " << cfg.FFTgrid[2] << "\n";
@@ -105,21 +107,21 @@ int main(int argc, char** argv) {
     std::cout << "     use_saveKexx: " << cfg.use_saveKexx << "\n";
     std::cout << "     debug: " << cfg.debug << "\n";
     std::cout << "     algo: " << cfg.algo << "\n";
+    std::cout << "     calculation: " << cfg.calculation << "\n";
     std::cout << "     celldm(1): " << cfg.celldm1 << " (Bohr)\n\n";
     std::cout << "\n";
-    std::cout << "     Number of threads: " << cfg.nthread << "\n";
+    std::cout << "     Number of threads: " << bkt::omp_threads() << "\n";
     std::cout << "     Number of MPI processes: " << size << "\n\n";
   }
 
 
-  // 2. (TODO) Set up data structures
+  // 2. Lattice and k-points
   size_t nr1 = cfg.FFTgrid[0], nr2 = cfg.FFTgrid[1], nr3 = cfg.FFTgrid[2];
   size_t nfft = nr1 * nr2 * nr3;
   bkt::Lattice latt = bkt::Lattice(cfg.avec);
   bkt::Kpoints kpts = bkt::Kpoints(latt, cfg.kpts_crys, cfg.nk);
   // for now we use the same grid for q points
   bkt::Kpoints qpts = bkt::Kpoints(latt, cfg.kpts_crys, cfg.nk);
-  // print the lattice vectors
   if (rank == 0) {
     std::cout << "     CELL_PARAMETERS (Bohr):\n";
     std::cout << std::setprecision(NUM_DIGITS);
@@ -163,8 +165,7 @@ int main(int argc, char** argv) {
     }
     std::cout << "\n";
 
-    // TODO: more printouts
-    // 2.2 k & q grids
+    // 2.1 k-grid
     std::cout << "     K_POINTS (crystal coords):\n";
     for (size_t ik = 0; ik < cfg.nk; ik++) {
       std::cout << "     "
@@ -179,276 +180,150 @@ int main(int argc, char** argv) {
     std::cout << std::endl;
   }
   
-  // 3. Main calculation
-  // 3.1 Read wavefunctions
-  // define gvecs container
+  // 3. Wavefunctions
+  // 3.1 Which bands and which k-points this rank needs.
+  // A BSE run touches only the band window, so read only that. The reader
+  // below skips straight to band_offset, and the drivers index relative to it.
+  if (rank == 0 && (cfg.calculation == "bse_exchange" || cfg.calculation == "bse_direct"))
+    std::cout << "     reading bands " << cfg.band_offset + 1 << ".."
+              << cfg.band_offset + cfg.nbnd << " only\n";
   size_t nbnd = cfg.nbnd; 
-  auto unkr_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(cfg.nk * nbnd * nr1 * nr2 * nr3);
-  bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkr_fftbox(unkr_fftbox_raw, cfg.nk, nbnd, nr1, nr2, nr3);
-
-  // make BACKWARD (= +1) FFT driver for G to R
-  auto batched_ifft3_g2r = bkt::fft::BatchFFTDriver(nbnd, nr1, nr2, nr3, +1, cfg.nthread);
-  if (rank == 0) { // only rank 0 reads wfc files for now
-    std::cout << "     Starting reading wavefunctions\n";
-    for (size_t ik = 0; ik < cfg.nk; ik++) {
-      //std::cout << "\n";
-      //std::cout << "     K-point #" << ik+1 << "\n";
-      //std::cout << "     ------------\n";
-      // read wavefunctions at k-point ik
-      // 3.1.1 open the file
-      // WK: we assume the wfc file is in cfg.prefix + ".save/wfc1.hdf5"
-      // WK: we assume the dataset name is "evc"
-      // WK: we assume the shape of evc is (nbnd, 2*ng) where ng is the number of g-vectors
-      // WK: we assume the data type of evc is double (real and imaginary parts interleaved)
-      std::string wfc_file = cfg.prefix + std::format(".save/wfc{}.hdf5", ik+1);
-      H5File file(wfc_file, H5F_ACC_RDONLY);
-      DataSet evc_DataSet = file.openDataSet("evc");
-      DataSpace evc_DataSpace = evc_DataSet.getSpace();
-  
-  
-      // Get shape
-  
-      // Get shape
-      hsize_t dims[2];
-      int ndims = evc_DataSpace.getSimpleExtentDims(dims);
-
-      if (ndims != 2) {
-          std::cerr << "Expected shape evc is 2D tensor, got something else\n";
-          return 1;
-      }
-
-      // Below we do some implicit conversions, so we need to be careful
-      size_t nbnd = dims[0], _ng2 = dims[1]; 
-      size_t ng = (size_t) _ng2 / 2; // ng is the number of G-vectors
-      // currently coeff is like (re im re im re im ...) so the dims[1] is actually 2 * ng
-      //std::cout << "nbnd = " << nbnd << ", ng = " << ng << std::endl;
-
-      // Allocate aligned memory
-      auto raw_in = bkt::AlignedAllocator<cplx>::allocate(nbnd * ng);
-      evc_DataSet.read(raw_in, PredType::NATIVE_DOUBLE);
-      // WK: raw_in is a complex array and the dataset is stored as double array with last dimension of size 2. Thus we read directly into the complex array.
-      // This works because std::complex is guaranteed (?) to be stored as two consecutive doubles.
-
-      // Wrap with mdspan (row-major)
-      //bkt::md::mdspan<bkt::cplx, bkt::md::extents<size_t, cuda::std::dynamic_extent, cuda::std::dynamic_extent>> tensor_in(raw_in, nr1, nr2);
-      bkt::mdspan<cplx, bkt::dyn, bkt::dyn> unkg(raw_in, nbnd, ng);
-      // 3.2.1 FFT to R-space
-      // 3.2.2 free the G-space wf
-      double _norm = 0.0;
-      for (size_t ibnd = 0; ibnd < nbnd; ibnd++) {
-        //std::cout << "nbnd = " << ibnd << ", ng = 0:5" << std::endl;
-        //for (size_t ig = 0; ig < 5; ig++) {
-        //  std::cout << unkg(ibnd,ig) << " ";
-        //}
-        //std::cout << "\n";
-        _norm = 0.0;
-        for (size_t ig = 0; ig < ng; ig++) {
-          _norm += std::norm(unkg(ibnd,ig)); // WK: std::norm gives |z|^2
-        }
-      // std::cout << "  norm = " << _norm << "\n\n";
-        assert(std::abs(_norm - 1.0) < bkt::phys::TOL6 && 
-        "Ws not normalized!");
-
-      //  std::cout << std::endl;
-      }
-
-      DataSet gvecs_DataSet = file.openDataSet("MillerIndices");
-      DataSpace gvecs_DataSpace = gvecs_DataSet.getSpace();
-
-      auto gvecs_raw = bkt::AlignedAllocator<int>::allocate(ng * 3); // Miller indices
-      hsize_t gvecs_dims[2];
-      int gvecs_ndims = gvecs_DataSpace.getSimpleExtentDims(gvecs_dims);
-
-      if (gvecs_ndims != 2 || gvecs_dims[0] != (hsize_t)ng || gvecs_dims[1] != 3) {
-          std::cerr << "Expected shape Miller_indices is 2D tensor, got something else\n";
-          return 1;
-      }
-      gvecs_DataSet.read(gvecs_raw, PredType::NATIVE_INT);
-      bkt::mdspan<int, bkt::dyn, bkt::dyn> gvecs(gvecs_raw, ng, 3);
-
-      // print first 10 gvecs
-      //std::cout << "     First 10 G-vectors (Miller indices):\n";
-      //for (size_t ig = 0; ig < 10; ig++) {
-      //  std::cout << "     " << gvecs(ig,0) << "  "
-      //                       << gvecs(ig,1) << "  "
-      //                       << gvecs(ig,2) << "\n";
-      //}
-
-      // put to the FFTbox for fft
-
-      auto unkg_fftbox_raw = bkt::AlignedAllocator<cplx>::allocate(nbnd * nr1 * nr2 * nr3);
-      bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> unkg_fftbox(unkg_fftbox_raw, nbnd, nr1, nr2, nr3);
-      //put_FFTbox(gvecs, unkg, nbnd, ng, unkg_fftbox);
-      bkt::fft::put_FFTbox(gvecs, unkg, nbnd, ng, unkg_fftbox);
-
-      // do inplace ifft from G to r (we don't need unk(G) anymore) 
-      //batched_ifft3_g2r(unkg_fftbox.data_handle(), &unkr_fftbox(ik,0,0,0,0), nbnd, nr1, nr2, nr3, scale);
-      batched_ifft3_g2r.exec(unkg_fftbox.data_handle(), &unkr_fftbox(ik,0,0,0,0), 1.0);
-
-      // Clean up for this k-point
-      free(raw_in);
-      free(gvecs_raw);
-      free(unkg_fftbox_raw);
-    }// end of ik loop
-    // do scaling for unkr_fftbox
-    double inv_vol_sqrt = 1.0 / std::sqrt(latt.vol); // we normalze the unk(r) such that int |unk(r)|^2 dr = 1
-    std::transform(/*std::execution::par_unseq,*/ // Wk: conflict with nvc++
-                   unkr_fftbox_raw, unkr_fftbox_raw + cfg.nk * nbnd * nfft,
-                   unkr_fftbox_raw,
-                   [&inv_vol_sqrt](cplx z){ return z * inv_vol_sqrt; });
-    std::cout << "     Finished reading wavefunctions\n\n";
-    // check the norm again after scaling
-    double r_norm = 0.0;
-    double dvol= latt.vol / (nr1 * nr2 * nr3);
-    for (size_t ik = 0; ik < cfg.nk; ik++) {
-      for (size_t ibnd = 0; ibnd < nbnd; ibnd++) {
-        r_norm = 0.0;
-        r_norm = band_rnorm(&unkr_fftbox(ik,ibnd,0,0,0), nfft, ibnd, dvol);
-        //std::cout << std::scientific << std::setprecision(17)
-        //<< "After scaling, ik = " << ik << ", nbnd = " << ibnd << ", norm = " << r_norm << "\n";
-        double error = std::abs(r_norm - 1.0);
-        //std::cout << "std::abs(r_norm - 1.0) = " << error << "\n\n";
-        assert(error < bkt::phys::TOL6);
-      }
-    }
+  // Spinor wavefunctions carry npol = 2 components per band, stored by QE as
+  // [up(ng), dn(ng)] contiguously within each band row. Every array below keeps
+  // the component as its own axis, sitting immediately outside the grid axes.
+  const size_t npol = cfg.npol;
+  // Which k-points this rank actually needs. The BSE drivers split the (k1,k2)
+  // pair space over a 2D process grid, so a rank sees only nk/pr + nk/pc of
+  // them and its wavefunction footprint FALLS as ranks are added. Drivers that
+  // are not pair-decomposed keep every k, which is the old behaviour.
+  const bool pair_driver = (cfg.calculation == "bse_exchange" ||
+                            cfg.calculation == "bse_direct");
+  bkt::PairGrid grid = pair_driver ? bkt::make_pair_grid(cfg.nk, rank, size)
+                                   : bkt::make_full_grid(cfg.nk);
+  // Finite exciton momentum pairs the valence state at k with the conduction
+  // state at k + Q (the literature convention, not BerkeleyGW's valence
+  // shift), so a rank needs the k + Q partners of its rows and columns as
+  // well. The physical Q is applied unchanged.
+  const bkt::FiniteQMap qmap = bkt::make_qmap(kpts, cfg.exciton_Q);
+  if (!qmap.trivial && pair_driver) {
+    std::vector<size_t> ext = grid.need;
+    for (size_t i : grid.need) ext.push_back(qmap.idx[i]);
+    std::sort(ext.begin(), ext.end());
+    ext.erase(std::unique(ext.begin(), ext.end()), ext.end());
+    grid.need = ext;
   }
-  // now bcast unkr_fftbox to all ranks
-  MPI_Bcast(unkr_fftbox_raw,
-    cfg.nk * nbnd * nr1 * nr2 * nr3 * 2,   // *2 for complex<double>
-    MPI_DOUBLE,
-    0,
-    MPI_COMM_WORLD);
-
-  MPI_Barrier(MPI_COMM_WORLD);
-
-  // Main loop for EXX tensor
-  // Make fft plan for forward FFT
-  double scale = latt.vol / nfft;
-  double inv_vol = 1.0 / latt.vol;
-  auto gvecs_FFT = bkt::Gvectors(latt, cfg.FFTgrid); // we need gvecs of FFTgrid to compute vqg later
-  auto vqg = bkt::AlignedAllocator<double>::allocate(nfft); // buffer Vcoul  
-  auto l_tmp_raw = bkt::AlignedAllocator<cplx>::allocate(nfft);
-  auto r_tmp_raw = bkt::AlignedAllocator<cplx>::allocate(nfft);
-  auto fft3_r2g = bkt::fft::FFTDriver(nr1, nr2, nr3, -1, cfg.nthread);
-  auto ifft3_r2g = bkt::fft::FFTDriver(nr1, nr2, nr3, 1, cfg.nthread);
-  auto Kexx_raw = bkt::AlignedAllocator<cplx>::allocate(kpts.nk * qpts.nk * nbnd * nbnd * nbnd * nbnd);
-  bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> Kexx(Kexx_raw, kpts.nk, qpts.nk, nbnd, nbnd, nbnd, nbnd);
-
-  if (rank == 0) {
-    std::cout << "    Starting EXX tensor computation \n";
+  const size_t nkloc = grid.need.size();
+  std::vector<size_t> unkr_ng(nkloc, 0);        // (nkloc) G-vectors per needed k-point
+  if (rank == 0 && !qmap.trivial) {
+    size_t nu = 0; for (const auto& u : qmap.umk) if (u[0]||u[1]||u[2]) ++nu;
+    std::cout << std::format("     exciton Q = ({0:.9f} {1:.9f} {2:.9f})  [BerkeleyGW "
+                             "exciton_Q_shift would be ({3:.9f} {4:.9f} {5:.9f}), its negative; "
+                             "note BGW also shifts the OTHER side -- compare via the k -> k+Q "
+                             "permutation, formalism 11.1]\n",
+                             cfg.exciton_Q[0], cfg.exciton_Q[1], cfg.exciton_Q[2],
+                             -cfg.exciton_Q[0], -cfg.exciton_Q[1], -cfg.exciton_Q[2]);
+    std::cout << std::format("     valence at k, conduction at k+Q; {0} of {1} k-points "
+                             "need an umklapp to close\n", nu, kpts.nk);
   }
-  //for (size_t ik = 0; ik < kpts.nk; ik++ ) {
-  //  for (size_t iq = 0; iq < qpts.nk; iq++ ) {
-  size_t total_pairs = kpts.nk * qpts.nk;
-  for (size_t pair = rank; pair < total_pairs; pair += size) {
-    auto _tikq = std::chrono::steady_clock::now();
-    size_t ik = pair / qpts.nk;
-    size_t iq = pair % qpts.nk;
+  if (rank == 0 && pair_driver) {
+    std::cout << std::format("     pair grid {0}x{1}: each rank holds {2} of {3} k-points\n",
+                             grid.pr, grid.pc, nkloc, cfg.nk);
+  }
+  // The wavefunction file is the authoritative store. u_nk(G) is read per
+  // k-point on demand into a host pool and u_nk(r) is produced on demand from
+  // it; both pools are sized by the planner below.
+  bkt::UnkrCache unkr(nkloc, nbnd, npol, nr1, nr2, nr3, latt.vol,
+                      [&](size_t kloc, cplx* unkg, int* miller) {
+                        bkt::read_unkg(cfg.prefix, grid.need[kloc], cfg.band_offset,
+                                       nbnd, npol, unkr_ng[kloc], unkg, miller); },
+                      bkt::fft::plan_flags(cfg.fft_plan), bkt::omp_threads());
+  // 3.2 Size of u_nk(G) at each needed k-point, from the file headers. Every
+  //     rank reads its own k-points; QE stores one file per k-point, so there
+  //     is nothing to broadcast and no rank-0 bottleneck.
+  for (size_t ikloc = 0; ikloc < nkloc; ikloc++) {
+    unkr_ng[ikloc] = bkt::read_ng(cfg.prefix, grid.need[ikloc], cfg.band_offset, nbnd, npol);
+    unkr.set_ng(ikloc, unkr_ng[ikloc]);
+  }
+
+  // 4. Memory planner. Resolves the capacity keys the input left unset
+  //    (cc_tile, u_cache, k_cache, vc_tile, vc_store) from the problem shape
+  //    and the memory the job was given. Explicit input values always win.
+  //    No capacity changes a bit of the output, which is what licenses an
+  //    automatic choice; the plan is printed so the log documents it.
+  if (pair_driver || cfg.calculation == "exchange_kernel") {
+    const bkt::MemoryPlan plan = bkt::plan_memory(cfg, latt, grid, unkr, rank, MPI_COMM_WORLD);
+    unkr.set_capacity(cfg.u_cache, cfg.k_cache);
+    if (rank == 0) bkt::print_plan(plan, cfg, unkr);
+
+    // With every k-point resident the files are read now, as one step.
+    // The choice is per rank (ranks hold different numbers of k-points), so
+    // the collective calls are outside it: every rank must reach them.
+    const bool all_resident = (unkr.nkslot() == nkloc);
+    if (rank == 0 && all_resident) std::cout << "     Starting reading wavefunctions\n";
+    if (all_resident) unkr.preload();
+    int n_bounded = all_resident ? 0 : 1, n_bounded_total = 0;
+    MPI_Reduce(&n_bounded, &n_bounded_total, 1, MPI_INT, MPI_SUM, 0, MPI_COMM_WORLD);
+    MPI_Barrier(MPI_COMM_WORLD);
+    if (rank == 0 && all_resident)
+      std::cout << std::format("     Finished reading wavefunctions ({0:0.1f} MiB of u(G) resident)\n",
+                               double(plan.unkg_pool_bytes) / (1024.0*1024.0));
+    if (rank == 0)
+      std::cout << std::format("     {0} of {1} ranks hold a bounded u(G) pool and read per "
+                               "k-point on demand\n\n", n_bounded_total, size);
+  }
+
+  // 5. The calculation
+  if (cfg.calculation == "exchange_kernel") {
+    bkt::run_exchange_kernel(cfg, latt, kpts, qpts, unkr, rank, size);
+  } else if (cfg.calculation == "bse_exchange") {
+    bkt::run_bse_exchange(cfg, latt, kpts, unkr, grid, qmap, rank, size);
+  } else if (cfg.calculation == "bse_direct") {
+    bkt::run_bse_direct(cfg, latt, kpts, unkr, grid, qmap, rank, size);
+  } else if (cfg.calculation == "eps_check") {
+    // Diagnostic: read the dielectric matrices, run the G-index self-check and
+    // report. No kernel is computed. Useful on its own when a direct-term
+    // comparison disagrees and the question is whether the mapping is at fault.
     if (rank == 0) {
-      std::cout << "\n";
-      std::cout << "    --------------------------------------------------\n";
-      std::cout << "    Starting computing Kexx for ik = " << ik+1 << " and iq = " << iq+1 << "\n";
-    }
-    // k-q
-    std::array<double,3> kmq_bohr = {kpts.bohr[ik][0] - qpts.bohr[iq][0],
-                                     kpts.bohr[ik][1] - qpts.bohr[iq][1],
-                                     kpts.bohr[ik][2] - qpts.bohr[iq][2]};
-    // generate v(k-q+G)
-    bkt::vcoul(gvecs_FFT.bohr(), kmq_bohr, 0.0, vqg);
-
-    // band loop
-    for (size_t a = 0; a < nbnd; a++ ) {
-      //std::cout << "  a = " << a << "\n";
-      for (size_t i = 0; i < nbnd; i++) {
-        bkt::conj_mul_to_tmp(&unkr_fftbox(ik,i,0,0,0), &unkr_fftbox(iq,a,0,0,0), l_tmp_raw, nfft);
-        ifft3_r2g.exec(l_tmp_raw, l_tmp_raw, 1.0);
-        // l_tmp_raw = vol/nfft * fft(uaq(r).conj * (uik(r))).conj 
-        // Note, bcz of the conjugation, we use ifft here instead of fft
-        for (size_t b = 0; b < nbnd; b++) {
-          for (size_t j = 0; j < nbnd; j++) {
-            bkt::conj_mul_to_tmp(&unkr_fftbox(iq,b,0,0,0), &unkr_fftbox(ik,j,0,0,0), r_tmp_raw, nfft);
-            fft3_r2g.exec(r_tmp_raw, r_tmp_raw, 1.0);
-            // r_tmp_raw = 1.0 * fft(ubq(r).conj * (ujk(r)))
-
-            // exx_elem = 1/vol * sum_G ( l_tmp_raw(G) * vqg(G) * r_tmp_raw(G) )
-            // we first do element-wise multiplication of tmp arrays
-            Kexx(ik,iq,a,b,i,j) = bkt::kexx_elem(l_tmp_raw, r_tmp_raw, vqg, scale*scale*inv_vol, nfft);
-            // old
-            //std::transform(/*std::execution::par_unseq,*/ // Wk: conflict with nvc++
-            //  l_tmp_raw, l_tmp_raw + nfft, r_tmp_raw, r_tmp_raw,
-            //[&inv_vol, &scale](auto a, auto b) { return scale*scale*inv_vol * a * b; });
-            //// now r_tmp_raw has (1/vol) * l_tmp_raw(G) * r_tmp_raw(G)
-            //// then do dot product with vqg
-            //Kexx(ik,iq,a,b,i,j) = std::inner_product(r_tmp_raw, r_tmp_raw + nfft, vqg, cplx(0.0, 0.0));
-          }
-        }
+      auto eps = bkt::read_epsmat(cfg.epsmat_file, cfg.eps0mat_file, cfg.FFTgrid, true);
+      std::cout << "     epsmat: q-points and matrix dimensions\n";
+      for (size_t iq = 0; iq < eps.nq; ++iq) {
+        std::cout << std::format("       q{0:<3} = ({1:9.6f} {2:9.6f} {3:9.6f})  nmtx = {4}{5}\n",
+                                 iq, eps.qpts[iq][0], eps.qpts[iq][1], eps.qpts[iq][2],
+                                 eps.nmtx[iq], eps.is_q0[iq] ? "   [from eps0mat]" : "");
       }
+      // every k-k' the kernel will ask for must be present
+      size_t missing = 0;
+      for (size_t ik = 0; ik < kpts.nk; ++ik)
+        for (size_t jk = 0; jk < kpts.nk; ++jk) {
+          std::array<double,3> q{kpts.crys[ik][0]-kpts.crys[jk][0],
+                                 kpts.crys[ik][1]-kpts.crys[jk][1],
+                                 kpts.crys[ik][2]-kpts.crys[jk][2]};
+          if (eps.find_q(q) == eps.nq) ++missing;
+        }
+      std::cout << "     epsmat: k-k' coverage " << (kpts.nk*kpts.nk - missing)
+                << "/" << kpts.nk*kpts.nk << " pairs matched\n";
+      if (missing) std::cout << "     WARNING: " << missing << " pairs have no epsilon\n";
     }
-    //  print(f"    Finished computing Kexx for ik = {ik+1} and iq = {iq+1}")
-    //  print(f"    Time taken: {_tfkq - _tikq: 0.3f} seconds")
-    auto _tfkq = std::chrono::steady_clock::now();
-    if (rank == 0) {
-      std::cout << "\n";
-      std::cout << "    Finished computing Kexx for ik = " << ik+1 << " and iq = " << iq+1 << "\n";
-      std::chrono::duration<double> elapsed = _tfkq - _tikq;
-      std::cout << std::format("    Time taken: {0:0.3f} seconds", elapsed.count()) << std::endl;
-      std::cout << "    --------------------------------------------------\n";
-    }
-  } // end of pair loop
-
-  MPI_Barrier(MPI_COMM_WORLD);
-  if (rank == 0) {
-    std::cout << "    Finished EXX tensor loop \n" << std::endl;
-  }
-
-  if (rank == 0) {
-    MPI_Reduce(
-      MPI_IN_PLACE,    // root sends data in place
-      Kexx_raw,        // root’s receive buffer
-      kpts.nk * qpts.nk * nbnd * nbnd * nbnd * nbnd * 2,
-      MPI_DOUBLE,
-      MPI_SUM,
-      0,
-      MPI_COMM_WORLD
-    );
   } else {
-    MPI_Reduce(
-      Kexx_raw,        // non-root send buffer
-      nullptr,         // no receive buffer on others
-      kpts.nk * qpts.nk * nbnd * nbnd * nbnd * nbnd * 2,
-      MPI_DOUBLE,
-      MPI_SUM,
-      0,
-      MPI_COMM_WORLD
-    );
+    if (rank == 0) {
+      std::cerr << "     Unknown calculation: " << cfg.calculation << "\n";
+    }
+    MPI_Abort(MPI_COMM_WORLD, 1);
   }
 
-  // write Kexx to file
-  if (rank == 0) {
-    std::cout << "\n    Writing Kexx tensor to kexx.bkt.h5\n";
-    bkt::write_kexx("kexx.bkt.h5", Kexx_raw, kpts.nk, qpts.nk, nbnd);
-  }
-
-  // clean up
-  free(vqg);
-  free(Kexx_raw);
-  free(unkr_fftbox_raw);
-  free(l_tmp_raw);
-  free(r_tmp_raw);
 
 
-  // compute and print elapsed time in hh:mm:ss
+  // Elapsed time in hh:mm:ss
+  std::cout << std::noshowpos;
   auto final_time = std::chrono::steady_clock::now();
   auto total_elapsed = final_time - init_time;
-  //auto hms   = std::chrono::hh_mm_ss{duration_cast<std::chrono::seconds>(total_elapsed)};
-  //std::cout << std::format("Elapsed time: {:%T}", hms);
   if (rank == 0) {
     print_hms_no_ms(total_elapsed);
   }
   now = std::time(nullptr);
   if (rank == 0) {
     std::cout << "\n\n\n";
-    std::cout << "     This run was termiated on: " << std::asctime(std::localtime(&now)) << "\n";
+    std::cout << "     This run was terminated on: " << std::asctime(std::localtime(&now)) << "\n";
     std::cout << "=------------------------------------------------------------------------------=\n";
     std::cout << "   JOB DONE. \n";
     std::cout << "=------------------------------------------------------------------------------=\n";

@@ -1,0 +1,11 @@
+# Selects the wptcol(1) = 1.0 head convention in mtxel_kernel.f90:399,
+# which is what makes zeroing W(0,0; q=0) a post-processing choice.
+# This is also the default (inread_kernel.f90:76), stated explicitly.
+screening_semiconductor
+
+number_val_bands 2
+number_cond_bands 2
+
+no_symmetries_coarse_grid
+low_comm
+

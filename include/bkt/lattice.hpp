@@ -24,8 +24,8 @@ struct Lattice {
    * @param A_bohr 3x3 array of lattice vectors in Bohr, which read from input parser.
    */
   Lattice() = default;
-  explicit Lattice(const std::array<std::array<double,3>,3>& _avec) {
-    avec = _avec;
+  explicit Lattice(const std::array<std::array<double,3>,3>& avec_in) {
+    avec = avec_in;
 
     const auto a1 = avec[0], a2 = avec[1], a3 = avec[2];
     const auto a2xa3 = cross(a2, a3);

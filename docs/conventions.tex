@@ -1,0 +1,344 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\emergencystretch=3em
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\kk}{\mathbf{k}}
+\newcommand{\qq}{\mathbf{q}}
+\newcommand{\QQ}{\mathbf{Q}}
+\newcommand{\GG}{\mathbf{G}}
+\newcommand{\rr}{\mathbf{r}}
+\newcommand{\UU}{\mathbf{U}}
+\newcommand{\Gumk}{\mathbf{G}^{\mathrm{umk}}}
+\newcommand{\Kx}{K^{\mathrm{x}}}
+\newcommand{\Kd}{K^{\mathrm{d}}}
+\newcommand{\einv}{\epsilon^{-1}}
+\newcommand{\FFTm}{\mathrm{FFT}_{-}}
+\newcommand{\FFTp}{\mathrm{FFT}_{+}}
+
+\title{Bloch Kernel Tool (BKT):\\ physics and conventions}
+\author{Woochang Kim}
+\date{}
+
+\begin{document}
+\maketitle
+
+This note is the minimum needed to read the code and to use its output: what
+each kernel is, in which units and index order it is written, and how it
+relates to BerkeleyGW. Comments in the source cite ``formalism N.M'', ``gpu
+notes'' and \code{STYLE.md}; those are internal development notes that are not
+distributed.
+Section~\ref{sec:numbers} says which topic each number refers to and where it
+is covered here.
+
+\tableofcontents
+
+\section{Units, cells and states}
+
+\begin{itemize}
+\item Hartree atomic units. Lengths are in Bohr and wavevectors in
+      Bohr$^{-1}$. Cutoffs in the input are in Ry, where the kinetic energy of
+      a plane wave is numerically $|\GG|^{2}$.
+\item $\Omega$ is the cell volume (\code{vol}), $N_{\mathrm{fft}} = n_1 n_2 n_3$
+      the number of points of the FFT box (\code{nfft}) and
+      $\delta V = \Omega/N_{\mathrm{fft}}$ the volume element (\code{dvol}).
+      Arrays on the box are row-major, with the third index fastest.
+\item Bloch states are
+      \begin{equation}
+        \psi_{n\kk}(\rr) = e^{i\kk\cdot\rr}\,u_{n\kk}(\rr),
+        \qquad \int_{\Omega} |u_{n\kk}(\rr)|^{2}\,d\rr = 1 ,
+      \end{equation}
+      with $u$ normalised in \emph{one} cell. Plane-wave coefficients are read
+      with $\sum_{\GG}|c_{\GG}|^{2}=1$ and the real-space field is scaled by
+      $1/\sqrt{\Omega}$.
+\item Spinor wavefunctions have two components $\sigma$, summed inside every
+      form factor.
+\item $\FFTm$ is the transform that carries $e^{-i\GG\cdot\rr}$
+      (\code{FFTDriver(..., -1)}; \code{numpy.fft.fft}) and $\FFTp$ the one
+      that carries $e^{+i\GG\cdot\rr}$. Neither is normalised: every factor
+      $\delta V$ is explicit in the code.
+\item Band indices are 1-based and inclusive in the input, and absolute and
+      ascending in every output.
+\item $\kk$-points are in crystal coordinates. A kernel element belongs to a
+      pair $(\kk_1,\kk_2)$, with momentum transfer $\qq = \kk_1-\kk_2$.
+\end{itemize}
+
+\section{Coulomb interaction}
+
+\begin{equation}
+  v(\qq+\GG) =
+  \begin{cases}
+    \dfrac{4\pi}{|\qq+\GG|^{2}} & \code{truncation = none} \\[10pt]
+    \dfrac{4\pi}{|\qq+\GG|^{2}}
+    \Bigl[1 - e^{-|\kappa_{xy}|\,z_c}\cos(\kappa_z z_c)\Bigr]
+      & \code{truncation = slab}
+  \end{cases}
+\end{equation}
+with $\bm{\kappa} = \qq+\GG$ and $z_c = |\mathbf{a}_3|/2$. Slab truncation
+needs $\mathbf{a}_3$ normal to $\mathbf{a}_1$ and $\mathbf{a}_2$. $v$ is set to
+zero where $\qq+\GG=0$.
+
+The key \code{bare\_coulomb\_cutoff}, $E_{\mathrm{cut}}$, restricts the
+$\GG$-sum: to $|\GG|^{2}\le E_{\mathrm{cut}}$ in the direct term (BerkeleyGW's
+convention) and to $|\QQ+\GG|^{2}\le E_{\mathrm{cut}}$ in the exchange term.
+
+\section{Exchange term}
+
+\code{calculation = bse\_exchange}.
+\begin{equation}
+  \Kx(\kk_1,\kk_2;\,v,c,v',c')
+  = \frac{1}{\Omega}\sum_{\GG}
+    M^{*}_{vc}(\kk_1,\GG)\; v(\QQ+\GG)\; M_{v'c'}(\kk_2,\GG)
+\end{equation}
+\begin{equation}
+  M_{vc}(\kk,\GG)
+  = \bigl\langle v\kk \bigl| e^{-i(\QQ+\GG)\cdot\rr} \bigr| c\,\kk{+}\QQ \bigr\rangle
+  = \delta V\;\FFTm\Bigl[\sum_{\sigma} u^{\sigma*}_{v\kk}\,u^{\sigma}_{c\,\kk+\QQ}\Bigr](\GG)
+\end{equation}
+$\QQ$ is the exciton momentum (section~\ref{sec:finiteQ}). At $\QQ=0$ the
+$\GG=0$ term is removed.
+
+\section{Direct term}
+
+\code{calculation = bse\_direct}.
+\begin{equation}
+  \Kd(\kk_1,\kk_2;\,v,c,v',c')
+  = \frac{1}{\Omega}\sum_{\GG\GG'}
+    M_{cc'}(\GG)\; W(\GG,\GG';\qq)\; M^{*}_{vv'}(\GG')
+  \label{eq:kd}
+\end{equation}
+\begin{align}
+  M_{vv'}(\GG) &= \bigl\langle v\kk_1 \bigl| e^{+i(\qq+\GG)\cdot\rr} \bigr| v'\kk_2 \bigr\rangle
+   = \delta V\;\FFTp\Bigl[\sum_{\sigma} u^{\sigma*}_{v\kk_1}\,u^{\sigma}_{v'\kk_2}\Bigr](\GG) \\
+  M_{cc'}(\GG) &= \bigl\langle c\,\kk_1{+}\QQ \bigl| e^{+i(\qq+\GG)\cdot\rr} \bigr| c'\,\kk_2{+}\QQ \bigr\rangle
+\end{align}
+\begin{equation}
+  W(\GG,\GG';\qq) = \einv(\GG,\GG';\qq)\; v(\qq+\GG')
+\end{equation}
+
+\begin{itemize}
+\item $\Kd$ is the \emph{positive} contraction. The minus sign of the direct
+      interaction is applied when the Hamiltonian is assembled
+      (section~\ref{sec:ham}).
+\item $\einv$ is unsymmetrised, so the Coulomb factor belongs to the column.
+\item $W$ is evaluated as
+      $v\,\delta_{\GG\GG'} + (\einv - \delta_{\GG\GG'})\,v$. The first part
+      runs over the bare sphere, the second over the rows on which $\einv$ is
+      stored, so $W\to v$ beyond the screening cutoff.
+\item $\einv$ is stored at a $\qq$ of its own zone, $\tilde\qq$, with
+      $\qq = \tilde\qq + \Gumk$. $\qq$ is matched to the stored list modulo a
+      reciprocal vector, and the form factors are multiplied by
+      $e^{-i\Gumk\cdot\rr}$ before the transform, so that their $\GG$ index is
+      the stored one.
+\item $v$ is evaluated from the exact $\kk$-point difference, never from the
+      $\qq$ written in the screening file: nine digits there become a visible
+      bias through $1/q^{2}$.
+\end{itemize}
+
+\subsection{Head, wing and body}
+
+The output is split over the $(\GG,\GG')$ plane around
+\begin{equation}
+  \GG_h(\qq) = \operatorname*{arg\,min}_{\GG}\,|\qq+\GG| ,
+\end{equation}
+which is $\GG=0$ only while $\qq$ lies inside the Wigner--Seitz cell.
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+head & $\GG = \GG' = \GG_h$ \\
+wing & exactly one of $\GG$, $\GG'$ is $\GG_h$ \\
+body & neither \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$\Kd = \Kd_{\mathrm{head}} + \Kd_{\mathrm{wing}} + \Kd_{\mathrm{body}}$, and the
+total does not depend on the choice of $\GG_h$. The three regions carry the
+true $W$; BerkeleyGW's \code{mats/head} and \code{mats/wing} do not
+(section~\ref{sec:bgw}).
+
+\subsection{The limit $\qq\to0$}
+
+\begin{itemize}
+\item \textbf{Head.} $W(0,0;\qq)$ diverges and is one sample of a
+      Brillouin-zone integral. \code{q0\_head = zero} drops it.
+      \code{q0\_head = average} replaces it by its average over the
+      mini-Brillouin zone around $\qq=0$, computed from a model $\einv$ fitted
+      to the stored $\einv(0,0)$ at the small shifted $\qq_0$. The average
+      needs slab truncation and the key \code{kgrid}.
+\item \textbf{Wing.} Finite, but dependent on the direction of $\qq_0$ and of
+      zero weight in the integral. \code{q0\_wing = zero} (the default, as in
+      BerkeleyGW) or \code{keep}.
+\end{itemize}
+
+\section{Finite exciton momentum}\label{sec:finiteQ}
+
+\textbf{The valence state is at $\kk$ and the conduction state at $\kk+\QQ$.}
+The key \code{exciton\_Q} is the physical centre-of-mass momentum, in crystal
+coordinates, and must be a vector of the $\kk$-grid. This is the convention of
+Qiu, Cao and Louie, Phys.\ Rev.\ Lett.\ \textbf{115}, 176801 (2015). It is
+\emph{not} BerkeleyGW's, which shifts the valence state and takes the negative
+vector as input; an element-by-element comparison at finite $\QQ$ must permute
+the $\kk$ axes by $\kk\to\kk+\QQ$.
+
+$\kk+\QQ$ is folded back onto the grid,
+\begin{equation}
+  \kk_i + \QQ = \kk_{\mathrm{idx}(i)} + \UU_i ,
+\end{equation}
+and the stored conduction state is used with the phase $e^{-i\UU\cdot\rr}$. In
+the exchange term the umklapp of a form factor is $+\UU_{\kk}$; in the direct
+term the conduction pair carries $\Gumk - (\UU_1 - \UU_2)$.
+
+\section{Files}
+
+\subsection{Wavefunctions}
+
+Quantum ESPRESSO, \code{<prefix>.save/wfc<ik>.hdf5}, picked by position in the
+\code{K\_POINTS} block. SIESTA wavefunctions come through a converter to the
+same format.
+
+\subsection{Screening}
+
+The file named by \code{w\_file} is written by \code{tools/fold\_epsmat.py} from
+BerkeleyGW's \code{epsmat.h5} and \code{eps0mat.h5}. It holds sparse rows per
+$\qq$; rows and columns are offsets into BKT's FFT box, so applying it is a
+sparse matrix--vector product.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+dataset & shape & content \\
+\midrule
+\code{header/M}, \code{detM} & & unit cell $\to$ supercell transform (identity if none) \\
+\code{header/avec\_sc}, \code{FFTgrid} & & checked against the input on read \\
+\code{qpoints/qpts}, \code{is\_q0} & & the $\qq$-list, in the caller's convention \\
+\code{mats/q<i>/rows} & $(n_{\mathrm{row}})$ & FFT offsets of the non-empty rows \\
+\code{mats/q<i>/rowptr} & $(n_{\mathrm{row}}+1)$ & \\
+\code{mats/q<i>/cols} & $(\mathrm{nnz})$ & FFT offsets \\
+\code{mats/q<i>/vals} & $(\mathrm{nnz}, 2)$ & $\einv$, raw: identity included, no $v$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For a pristine crystal described in a supercell, the script folds the
+unit-cell $\einv$ into the index space of the supercell.
+
+\subsection{Output}
+
+\code{kx.bkt.h5} holds \code{Kx}. \code{kd.bkt.h5} holds \code{Kd\_head},
+\code{Kd\_wing}, \code{Kd\_body} and their sum \code{Kd}. Each dataset is
+\begin{equation*}
+  (N_k, N_k, n_v, n_c, n_v, n_c, 2)
+  \;=\; [\,i_{\kk_1},\, i_{\kk_2},\, i_v,\, i_c,\, i_{v'},\, i_{c'},\, \mathrm{re/im}\,],
+  \qquad\text{in Hartree,}
+\end{equation*}
+with \code{val\_band\_min} and \code{cond\_band\_min} as attributes. No factor
+$1/N_k$ is included.
+
+While a run is in progress, finished pairs are kept in \code{kd.parts/} and
+\code{kx.parts/}; the same input run again continues from them.
+
+\section{Hamiltonian and spectrum}\label{sec:ham}
+
+In the Tamm--Dancoff approximation and the basis $S=(\kk,v,c)$,
+\begin{equation}
+  H_{SS'} = \bigl(E_{c\,\kk+\QQ} - E_{v\kk}\bigr)\,\delta_{SS'}
+          + \frac{1}{N_k}\Bigl[f_x\,\Kx_{SS'} - \Kd_{SS'}\Bigr] ,
+\end{equation}
+with $f_x = 1$ for spinors, $2$ for a spin-unpolarised singlet and $0$ for a
+triplet. Three scripts in \code{tools/} go from the kernels to a spectrum:
+\begin{itemize}
+\item \code{bse\_hamiltonian.py} assembles and diagonalises $H$;
+\item \code{bse\_dipole.py} computes the momentum matrix elements;
+\item \code{bse\_eps2.py} computes the absorption.
+\end{itemize}
+
+\section{Correspondence with BerkeleyGW}\label{sec:bgw}
+
+For \code{bsemat.h5}:
+\begin{itemize}
+\item \textbf{Units and storage.}
+      $K_{\mathrm{BKT}}\,[\mathrm{Hartree}] = (4\pi/\Omega)\times(\text{stored})$,
+      for \code{mats/exchange} and for \code{mats/\{head,wing,body\}}.
+      BerkeleyGW stores the direct term with the opposite sign.
+\item \textbf{Axes.} BerkeleyGW stores \code{[ikp, ik, icp, ic, ivp, iv]}
+      and BKT\\ \code{[ik1, ik2, iv, ic, ivp, icp]}; the permutation is
+      \code{(1,0,5,3,4,2)}.
+\item \textbf{Valence bands.} BerkeleyGW counts down from the valence-band
+      maximum, BKT uses ascending indices. Reverse both valence axes.
+\item \textbf{Regions.} BerkeleyGW's body is $W$; its wing is scaled by
+      $|\qq|$ in untruncated runs; its head has the Coulomb factor and
+      $\einv(0,0)$ removed. BKT's regions are always $W$.
+      \code{tests/kd\_vs\_bgw.py} does the conversion.
+\item \textbf{$\qq=0$.} Compare at $\qq\ne0$ and report $\qq=0$: the two codes
+      treat the head differently when \code{q0\_head = average}.
+\end{itemize}
+For the other files:
+\begin{itemize}
+\item \code{kernel.h5} satisfies $\Kd-\Kx = (N_k/2)\times\code{kernel}$.
+\item \code{epsmat.h5} stores $\einv$ transposed relative to a naive C-order
+      read.
+\end{itemize}
+
+\section{Where things are in the code}
+
+\begin{center}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{9.6cm}@{}}
+\toprule
+what & where \\
+\midrule
+input keys & \code{include/bkt/input.hpp}, \code{docs/INPUT.md} \\
+exchange term & \code{src/drivers/bse\_exchange.cpp} \\
+direct term & \code{src/drivers/bse\_direct.cpp} \\
+bare exchange (ERI) kernel & \code{src/drivers/exchange\_kernel.cpp} \\
+arithmetic, CPU / GPU & \code{src/math\_utils.cpp} / \code{src/math\_utils\_cuda.cpp}, the same functions in the same order \\
+FFT, CPU / GPU & \code{src/fft/fftw.cpp} / \code{src/fft/cufft.cpp} \\
+host or device memory & \code{include/bkt/dvec.hpp} \\
+wavefunction pools & \code{include/bkt/unkr\_cache.hpp} \\
+screening file & \code{src/epsinv.cpp}, \code{tools/fold\_epsmat.py} \\
+Coulomb interaction & \code{include/bkt/vcoul\_generator.hpp} \\
+$\qq\to0$ average & \code{include/bkt/minibz.hpp} \\
+finite-$\QQ$ map & \code{include/bkt/finiteq.hpp} \\
+pair distribution over ranks & \code{include/bkt/pairgrid.hpp}, \code{kernel\_tiles.hpp} \\
+memory planner & \code{include/bkt/planner.hpp} \\
+restart & \code{include/bkt/pair\_ledger.hpp}, \code{kernel\_parts.hpp}, \code{fingerprint.hpp} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The CPU and GPU builds share the drivers. \code{-DBKT\_CUDA=ON} swaps the
+arithmetic (Thrust), the FFT (cuFFT) and where a \code{bkt::dvec} lives.
+
+\section{Section numbers cited in the source}\label{sec:numbers}
+
+\begin{center}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{9.2cm}l@{}}
+\toprule
+``formalism'' & topic & here \\
+\midrule
+2 & notation, units, form factor & 1, 2 \\
+3 & bare exchange (ERI) kernel & --- \\
+4 & spinors & 1 \\
+5 & BSE exchange term & 3 \\
+6 & BSE direct term; 6.3 umklapp, 6.5 regions, 6.6 the $\qq=0$ wing & 4 \\
+7 & the screening file & 6 \\
+8 & correspondence with BerkeleyGW & 8 \\
+9 & cost, memory model, planner, restart, tiling & 9 \\
+10 & the $\qq\to0$ average & 4 \\
+11 & finite exciton momentum & 5 \\
+12 & optical matrix elements, absorption & 7 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

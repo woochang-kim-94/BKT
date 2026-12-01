@@ -135,3 +135,24 @@ WFC
 Q_all.npy
 Filter_kp*
 compQ*
+
+# session/editor local state
+.claude/
+compile_commands.json
+scratch/
+
+# LaTeX build products
+reports/*.aux
+reports/*.log
+reports/*.out
+reports/*.pdf
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+docs/*.pdf
+!docs/conventions.pdf
+
+# source files whose names collide with the data patterns above
+!include/bkt/unkr_cache.hpp
+build-*/

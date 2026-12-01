@@ -1,117 +1,100 @@
 #include "bkt/fft/fftw.hpp"
+#include <new>
 #include <algorithm>
 #include <execution>
 //#include "bkt/common.hpp"
 
 namespace bkt::fft {
-FFTDriver::FFTDriver(int nr1, int nr2, int nr3, int direction, int nthreads)
-: _nr1(nr1), _nr2(nr2), _nr3(nr3), _direction(direction), _dist(nr1*nr2*nr3) {
+FFTDriver::FFTDriver(int nr1, int nr2, int nr3, int direction, int nthreads, unsigned flags)
+: nr1_(nr1), nr2_(nr2), nr3_(nr3), direction_(direction), dist_(nr1*nr2*nr3) {
   if (nthreads > 1) {
     fftw_init_threads();
     fftw_plan_with_nthreads(nthreads);
-    _threads_inited = true;
+    threads_inited_ = true;
   }
 
   // Use plan_many with howmany=1 so we can safely pass nullptr (ESTIMATE)
-  int n[3]     = { _nr1, _nr2, _nr3 };
-  int embed[3] = { _nr1, _nr2, _nr3 };
+  int n[3]     = { nr1_, nr2_, nr3_ };
+  int embed[3] = { nr1_, nr2_, nr3_ };
 
   // scratch buffer to plan
-  fftw_complex* scratch_in  = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * _dist);
+  fftw_complex* scratch_in  = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * dist_);
 
-  _plan = fftw_plan_many_dft(
+  plan_ = fftw_plan_many_dft(
       /*rank*/3, n, /*howmany*/1,
-      /*in*/  scratch_in, embed, /*istride*/1, /*idist*/_dist,
-      /*out*/ scratch_in, embed, /*ostride*/1, /*odist*/_dist,
-      /*direction*/ _direction, FFTW_PATIENT);
+      /*in*/  scratch_in, embed, /*istride*/1, /*idist*/dist_,
+      /*out*/ scratch_in, embed, /*ostride*/1, /*odist*/dist_,
+  // FFTW_UNALIGNED is required, not optional. exec() calls fftw_execute_dft with
+  // whatever pointer the caller has -- typically a slice at offset i*nfft into a
+  // form-factor array -- while the plan was built on an fftw_malloc'd buffer. If
+  // nfft*sizeof(cplx) is not a multiple of the SIMD width those alignments
+  // differ, FFTW dispatches a vectorised codelet on an underaligned pointer, and
+  // the process dies. nfft = 45*45*135 does exactly this (16 mod 32); a grid
+  // like 25*25*192 happens not to, which is why this went unnoticed.
+      /*direction*/ direction_, flags);
   fftw_free(scratch_in);
 }
 
 FFTDriver::~FFTDriver() {
-  if (_plan) fftw_destroy_plan(_plan);
-  if (_threads_inited) fftw_cleanup_threads();
+  if (plan_) fftw_destroy_plan(plan_);
+  if (threads_inited_) fftw_cleanup_threads();
 }
 
 void FFTDriver::exec(cplx* data_in, cplx* data_out, double scale) const {
-  fftw_execute_dft(_plan,
+  fftw_execute_dft(plan_,
       reinterpret_cast<fftw_complex*>(data_in),
       reinterpret_cast<fftw_complex*>(data_out));
 
-  //const size_t total = static_cast<std::size_t>(_dist);
+  //const size_t total = static_cast<std::size_t>(dist_);
   //std::transform(/*std::execution::par_unseq,*/ // WK: conflict with nvc++ 
   //               data_out, data_out + total, data_out,
   //               [scale](auto z){ return z * scale; });
 }
 
 
-BatchFFTDriver::BatchFFTDriver(int nbnd, int nr1, int nr2, int nr3,
-   int direction, int nthreads)
-: _nbnd(nbnd), _nr1(nr1), _nr2(nr2), _nr3(nr3), _direction(direction), _dist(nr1*nr2*nr3) {
+BatchFFTDriver::BatchFFTDriver(int nbatch, int nr1, int nr2, int nr3,
+   int direction, int nthreads, unsigned flags)
+: nbatch_(nbatch), nr1_(nr1), nr2_(nr2), nr3_(nr3), direction_(direction), dist_(nr1*nr2*nr3) {
   if (nthreads > 1) { 
     fftw_init_threads();
     fftw_plan_with_nthreads(nthreads); 
-    _threads_inited = true; 
+    threads_inited_ = true; 
   }
-  int n[3]     = {_nr1, _nr2, _nr3}; 
-  int embed[3] = {_nr1, _nr2, _nr3}; // physical dimensions of the output array. without padding it is the same as n
+  int n[3]     = {nr1_, nr2_, nr3_}; 
+  int embed[3] = {nr1_, nr2_, nr3_}; // physical dimensions of the output array. without padding it is the same as n
   // we assume input and output have the same layout
 
-  // scratch buffer to plan
-  //fftw_complex* scratch_in  = (fftw_complex*)fftw_malloc(sizeof(fftw_complex) * _dist * _nbnd);
+  // A real scratch buffer, sized for the whole batch. Passing nullptr here is
+  // only legal under FFTW_ESTIMATE, which never touches the arrays; MEASURE and
+  // PATIENT time actual transforms and dereference them, so nullptr segfaults
+  // during planning. The buffer must be dist_ * nbatch_, not dist_ -- the plan
+  // strides over the whole batch.
+  fftw_complex* scratch = (fftw_complex*) fftw_malloc(
+      sizeof(fftw_complex) * size_t(dist_) * size_t(nbatch_));
+  if (!scratch) throw std::bad_alloc();
 
-
-  _plan = fftw_plan_many_dft(3, n, _nbnd,
-                             /*in*/  nullptr, embed, /*istride*/1, /*idist*/_dist,
-                             /*out*/ nullptr, embed, /*ostride*/1, /*odist*/_dist,
-                             _direction, FFTW_ESTIMATE);
-  //fftw_free(scratch_in);
+  plan_ = fftw_plan_many_dft(3, n, nbatch_,
+                             /*in*/  scratch, embed, /*istride*/1, /*idist*/dist_,
+                             /*out*/ scratch, embed, /*ostride*/1, /*odist*/dist_,
+                             direction_, flags);
+  fftw_free(scratch);
 }
 
 BatchFFTDriver::~BatchFFTDriver() {
-  if (_plan) fftw_destroy_plan(_plan);
-  if (_threads_inited) fftw_cleanup_threads();
+  if (plan_) fftw_destroy_plan(plan_);
+  if (threads_inited_) fftw_cleanup_threads();
 }
 
 void BatchFFTDriver::exec(cplx* data_in, cplx* data_out, const double scale) const {
-  fftw_execute_dft(_plan,
+  fftw_execute_dft(plan_,
     reinterpret_cast<fftw_complex*>(data_in),
     reinterpret_cast<fftw_complex*>(data_out));
-  const size_t total = size_t(_nbnd * _nr1 * _nr2 * _nr3);
+  const size_t total = size_t(nbatch_ * nr1_ * nr2_ * nr3_);
 
   // WK: scale the output. later we add an parallel version if needed
   //std::transform(/*std::execution::par_unseq,*/ // WK: conflict with nvc++
   //               data_out, data_out + total, data_out, [scale](auto z){ return z * scale; });
 }
 
-
-void put_FFTbox(
-  bkt::mdspan<int, bkt::dyn, bkt::dyn> gvecs,   
-  bkt::mdspan<cplx, bkt::dyn, bkt::dyn> unkg,
-  size_t nbnd, size_t ng,
-  bkt::mdspan<cplx, bkt::dyn, bkt::dyn, bkt::dyn, bkt::dyn> fftbox)  
-{
-  size_t nr1 = fftbox.extent(1);
-  size_t nr2 = fftbox.extent(2);
-  size_t nr3 = fftbox.extent(3);
-
-  auto wrap_index = [](int g, size_t N) {
-      int m = g % static_cast<int>(N); // now m is in (-N+1, N-1)
-      if (m < 0) m += static_cast<int>(N); // now m is in (0, N-1)
-      return static_cast<size_t>(m);
-  };
-
-  // WK: Later need to add omp parallel 
-  for (size_t ibnd = 0; ibnd < nbnd; ++ibnd) {
-      for (size_t ig = 0; ig < ng; ++ig) {
-          auto h = gvecs(ig, 0);
-          auto k = gvecs(ig, 1);
-          auto l = gvecs(ig, 2);
-          auto ix = wrap_index(h, nr1);
-          auto iy = wrap_index(k, nr2);
-          auto iz = wrap_index(l, nr3);
-          fftbox(ibnd, ix, iy, iz) = unkg(ibnd, ig);  // or += if accumulate
-      }
-  }
-}
 
 } // namespace bkt::fft
